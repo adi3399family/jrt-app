@@ -3,10 +3,10 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const view = $('#view');
-  let me = null, tab = 'home', expTower = null, reqById = {};
+  let me = null, tab = 'home', expTower = null, reqById = {}, balMonth = '';
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const rupees = n => '₹' + Number(n || 0).toLocaleString('en-IN');
+  const rupees = n => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
   const token = () => localStorage.getItem('jrt_token') || '';
 
   function toast(msg) {
@@ -145,6 +145,8 @@
       if (t === 'home') await renderHome();
       if (t === 'payments') await renderPayments();
       if (t === 'expenses') await renderExpenses();
+      if (t === 'grid') await renderGrid();
+      if (t === 'balance') await renderBalance();
       if (t === 'notices') await renderNotices();
     } catch (e) {
       if (!token()) return showLogin(e.message);
@@ -392,6 +394,61 @@
         b.textContent = saveLabel;
       }
     };
+  }
+
+  // ---------------------------------------------------------------- maintenance grid (this month)
+  async function renderGrid() {
+    const r = await api('collections', { tower: expTower });
+    const head = `<tr><th>Floor</th>${r.header.map(h => `<th>${esc(h)}</th>`).join('')}</tr>`;
+    const body = r.floors.map(f => `<tr><th>${esc(f.floor)}</th>${f.cells.map(c => {
+      if (c.state === 'none') return '<td class="g-none"></td>';
+      const mine = c.flat === r.myFlat ? ' g-mine' : '';
+      return `<td class="g-${c.state}${mine}" title="${esc(c.flat)}">${c.state === 'paid' ? '✓' : ''}</td>`;
+    }).join('')}</tr>`).join('');
+    view.innerHTML = `
+      <h1>Maintenance · ${towerName(r.tower)}</h1>${towerSeg(r.tower)}
+      <div class="card">
+        <div class="row"><b>${esc(r.month)}</b><span class="muted">${r.updated ? 'Updated ' + esc(r.updated) : ''}</span></div>
+        <table class="grid">${head}${body}</table>
+        <div class="row" style="margin-top:10px">
+          <span><span class="chip ok">✓ Paid ${r.paid}</span> <span class="chip warn">Pending ${r.due}</span></span>
+        </div>
+        ${r.myFlat ? '<p class="hint">Your flat has a blue border.</p>' : ''}
+      </div>
+      <p class="muted">Ticked when the payment shows in the bank statement (checked every morning).</p>`;
+    view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('grid'); });
+  }
+
+  // ---------------------------------------------------------------- balance sheet (one month)
+  const amt = n => (n === null || n === undefined ? '' : rupees(n));
+  async function renderBalance() {
+    const r = await api('balance', { tower: expTower, month: balMonth });
+    const i = r.months.indexOf(r.month);
+    const older = i >= 0 ? r.months[i + 1] : r.months[0];
+    const newer = i > 0 ? r.months[i - 1] : '';
+    const sec = s => `
+      <div class="card">
+        <div class="row"><b>${esc(s.title)}</b><span class="amt">${amt(s.closing)}</span></div>
+        <div class="muted">Opening ${amt(s.opening)} · In <span class="in">${rupees(s.in)}</span> · Out <span class="out">${rupees(s.out)}</span></div>
+        ${s.rows.length ? `<div class="list" style="margin-top:6px">${s.rows.map(x => `
+          <div class="item"><div class="row"><div>${esc(x.desc)}</div>
+            <div class="amt ${x.credit ? 'in' : 'out'}">${x.credit ? '+' + rupees(x.credit) : (x.debit ? '−' + rupees(x.debit) : '')}</div></div>
+            <div class="row muted"><span>${esc(x.date)}</span><span>${x.bal !== null ? 'Bal ' + rupees(x.bal) : ''}</span></div></div>`).join('')}</div>`
+          : '<div class="muted" style="margin-top:6px">No entries this month.</div>'}
+      </div>`;
+    view.innerHTML = `
+      <h1>Balance sheet · ${towerName(r.tower)}</h1>${towerSeg(r.tower)}
+      <div class="card row">
+        <button class="btn small secondary" id="mOlder" ${older ? '' : 'disabled'}>‹</button>
+        <b>${esc(r.monthName)}</b>
+        <button class="btn small secondary" id="mNewer" ${newer ? '' : 'disabled'}>›</button>
+      </div>
+      ${r.summary.length ? `<div class="card">${r.summary.map(x => `<div class="row"><span>${esc(x.label)}</span><span class="amt">${rupees(x.value)}</span></div>`).join('')}
+        <div class="hint">Balances today</div></div>` : ''}
+      ${r.sections.map(sec).join('')}`;
+    view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('balance'); });
+    if (older) $('#mOlder').onclick = () => { balMonth = older; show('balance'); };
+    if (newer) $('#mNewer').onclick = () => { balMonth = newer; show('balance'); };
   }
 
   const noticeCard = n => `<div class="card"><div class="row"><b>${esc(n.title)}</b><span class="muted">${esc(n.date)}</span></div>
