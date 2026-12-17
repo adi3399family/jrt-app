@@ -178,7 +178,12 @@
     : s === 'pending' ? '<span class="chip warn">⏳ Pending</span>' : '<span class="chip">–</span>';
 
   async function renderHome() {
-    const [pay, notices, dues] = await Promise.all([api('myPayments'), api('notices'), api('myDues').catch(() => null)]);
+    const [pay, notices, dues, q] = await Promise.all([api('myPayments'), api('notices'), api('myDues').catch(() => null),
+      me.canApproveExpense ? api('expenseRequests', {}).catch(() => null) : null]);   // no tower = every tower I approve
+    // approvers: expenses waiting for MY decision (both towers for admins), with Approve / Reject right here
+    const waiting = q ? q.pending.filter(x => x.canDecide) : [];
+    waiting.forEach(x => { reqById[x.id] = x; });
+    setBadge('expenses', waiting.length);
     const last = pay.payments[0];
     view.innerHTML = `
       <h1>Welcome, ${esc(me.name || me.loginId)}</h1>
@@ -187,6 +192,8 @@
         <div style="margin-top:6px">${statusChip(pay.thisMonth)}</div></div>
         <div class="center"><div class="muted">Last payment</div><div class="amt">${last ? rupees(last.amount) : '–'}</div>
         <div class="muted">${last ? esc(last.date) : ''}</div></div></div></div>
+      ${waiting.length ? `<h2>🔔 Waiting for you (${waiting.length})</h2>
+        <div class="card list">${waiting.map(x => reqCard(x, true, true)).join('')}</div>` : ''}
       ${duesCard(dues)}
       <h2>My payments</h2>
       ${payTable(pay.payments.slice(0, 12), '')}
@@ -196,8 +203,19 @@
       <div id="pushBox"></div>
       <div id="installBox"></div>`;
     if ($('#allPay')) $('#allPay').onclick = () => show('payments');
+    bindRequestButtons(() => show('home'));
     renderInstall();
     renderPush();
+  }
+
+  // small count on a tab button (e.g. expenses waiting for my approval); 0 removes it
+  function setBadge(tabName, n) {
+    const b = $('#tabs [data-tab="' + tabName + '"]');
+    if (!b) return;
+    let el = b.querySelector('.badge');
+    if (!n) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement('b'); el.className = 'badge'; b.appendChild(el); }
+    el.textContent = n > 9 ? '9+' : String(n);
   }
 
   // pending maintenance of the member's own flat (last month still unpaid + this month not paid yet)
@@ -323,7 +341,12 @@
 
   async function decide(b, data, okMsg, refresh) {
     b.closest('.actions').querySelectorAll('button').forEach(x => { x.disabled = true; });
-    try { await api('decideExpense', data); toast(okMsg); refresh(); }
+    try {
+      await api('decideExpense', data); toast(okMsg);
+      const el = $('#tabs [data-tab="expenses"] .badge');            // one fewer waiting for me
+      if (el) setBadge('expenses', Math.max(0, (parseInt(el.textContent, 10) || 1) - 1));
+      refresh();
+    }
     catch (e) { toast(e.message); b.closest('.actions').querySelectorAll('button').forEach(x => { x.disabled = false; }); }
   }
 
