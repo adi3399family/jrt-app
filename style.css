@@ -69,3 +69,19 @@ td.g-none { background: #9ca3af; }
 td.g-mine { outline: 3px solid #2563eb; outline-offset: -3px; }
 .in { color: var(--ok); } .out { color: var(--bad); }
 #tabs button { font-size: 11px; }
+/* balance sheet: tabular, like the Google Sheet */
+.ledger-card { padding: 10px 10px 6px; }
+.ledger-title { padding: 2px 4px 8px; }
+.ledger-wrap { overflow-x: auto; border-radius: 8px; border: 1px solid #d1d5db; }
+table.ledger { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.3; }
+table.ledger th { background: #2f5d50; color: #fff; font-weight: 700; padding: 8px 6px; text-align: left; white-space: nowrap; }
+table.ledger td { padding: 7px 6px; border-top: 1px solid #e5e7eb; vertical-align: top; }
+table.ledger tbody tr:nth-child(even) td { background: #f8fafc; }
+table.ledger .d { width: 46px; white-space: nowrap; color: #4b5563; }
+table.ledger .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+table.ledger td.n:last-child { font-weight: 700; }
+table.ledger tr.cr td { background: #dbeafe !important; font-weight: 600; }
+table.ledger tr.open td { background: #f1f5f9 !important; font-style: italic; color: #374151; }
+table.ledger tfoot td { background: #e5e7eb; font-weight: 800; border-top: 2px solid #9ca3af; }
+table.ledger.summary td { font-size: 14px; }
+table.ledger.summary tr.tot td { background: #e5e7eb !important; font-weight: 800; border-top: 2px solid #9ca3af; }

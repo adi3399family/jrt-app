@@ -426,15 +426,21 @@
     const i = r.months.indexOf(r.month);
     const older = i >= 0 ? r.months[i + 1] : r.months[0];
     const newer = i > 0 ? r.months[i - 1] : '';
+    const n0 = v => (v === null || v === undefined || v === 0 ? '' : Math.round(v).toLocaleString('en-IN'));
     const sec = s => `
-      <div class="card">
-        <div class="row"><b>${esc(s.title)}</b><span class="amt">${amt(s.closing)}</span></div>
-        <div class="muted">Opening ${amt(s.opening)} · In <span class="in">${rupees(s.in)}</span> · Out <span class="out">${rupees(s.out)}</span></div>
-        ${s.rows.length ? `<div class="list" style="margin-top:6px">${s.rows.map(x => `
-          <div class="item"><div class="row"><div>${esc(x.desc)}</div>
-            <div class="amt ${x.credit ? 'in' : 'out'}">${x.credit ? '+' + rupees(x.credit) : (x.debit ? '−' + rupees(x.debit) : '')}</div></div>
-            <div class="row muted"><span>${esc(x.date)}</span><span>${x.bal !== null ? 'Bal ' + rupees(x.bal) : ''}</span></div></div>`).join('')}</div>`
-          : '<div class="muted" style="margin-top:6px">No entries this month.</div>'}
+      <div class="card ledger-card">
+        <div class="row ledger-title"><b>${esc(s.title)}</b><span class="amt">${amt(s.closing)}</span></div>
+        <div class="ledger-wrap"><table class="ledger">
+          <thead><tr><th class="d">Date</th><th>Description</th><th class="n">Debit</th><th class="n">Credit</th><th class="n">Balance</th></tr></thead>
+          <tbody>
+            ${s.opening !== null ? `<tr class="open"><td class="d"></td><td>Opening balance</td><td></td><td></td><td class="n">${n0(s.opening)}</td></tr>` : ''}
+            ${s.rows.length ? s.rows.map(x => `<tr class="${x.credit ? 'cr' : ''}">
+              <td class="d">${esc(String(x.date).slice(0, 6))}</td><td>${esc(x.desc)}</td>
+              <td class="n">${n0(x.debit)}</td><td class="n">${n0(x.credit)}</td><td class="n">${n0(x.bal)}</td></tr>`).join('')
+              : '<tr><td></td><td class="muted" colspan="4">No entries this month</td></tr>'}
+          </tbody>
+          <tfoot><tr><td class="d"></td><td>Total · closing</td><td class="n">${n0(s.out)}</td><td class="n">${n0(s.in)}</td><td class="n">${n0(s.closing)}</td></tr></tfoot>
+        </table></div>
       </div>`;
     view.innerHTML = `
       <h1>Balance sheet · ${towerName(r.tower)}</h1>${towerSeg(r.tower)}
@@ -443,8 +449,10 @@
         <b>${esc(r.monthName)}</b>
         <button class="btn small secondary" id="mNewer" ${newer ? '' : 'disabled'}>›</button>
       </div>
-      ${r.summary.length ? `<div class="card">${r.summary.map(x => `<div class="row"><span>${esc(x.label)}</span><span class="amt">${rupees(x.value)}</span></div>`).join('')}
-        <div class="hint">Balances today</div></div>` : ''}
+      ${r.summary.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger summary">
+        <thead><tr><th>Balances today</th><th class="n">₹</th></tr></thead>
+        <tbody>${r.summary.map(x => `<tr class="${/total/i.test(x.label) ? 'tot' : ''}"><td>${esc(x.label)}</td><td class="n">${Math.round(x.value).toLocaleString('en-IN')}</td></tr>`).join('')}</tbody>
+        </table></div></div>` : ''}
       ${r.sections.map(sec).join('')}`;
     view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('balance'); });
     if (older) $('#mOlder').onclick = () => { balMonth = older; show('balance'); };
