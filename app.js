@@ -139,8 +139,9 @@
     expTower = me.tower;
     setTheme(me.tower);
     $('#tabs [data-tab="admin"]').hidden = !me.isAdmin;
+    $('#tabs [data-tab="bank"]').hidden = !me.canUploadStatement;
     const start = (location.hash || '').slice(1);           // opened from a popup: #notices / #expenses
-    show(['notices', 'expenses', 'payments', 'grid', 'balance', 'admin'].includes(start) && (start !== 'admin' || me.isAdmin) ? start : 'home');
+    show(['notices', 'expenses', 'payments', 'grid', 'balance', 'admin', 'bank'].includes(start) && (start !== 'admin' || me.isAdmin) && (start !== 'bank' || me.canUploadStatement) ? start : 'home');
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     pushRefresh();
   }
@@ -164,6 +165,7 @@
       if (t === 'grid') await renderGrid();
       if (t === 'balance') await renderBalance();
       if (t === 'admin') await renderAdmin();
+      if (t === 'bank') await renderBank();
       if (t === 'notices') await renderNotices();
     } catch (e) {
       if (!token()) return showLogin(e.message);
@@ -487,7 +489,6 @@
       </div>`;
     view.innerHTML = `
       <h1>Balance sheet · ${towerName(r.tower)}</h1>${towerSeg(r.tower)}
-      ${me.canUploadStatement ? '<button class="btn secondary" id="bUpload" style="margin-bottom:12px">🏦 Upload bank statement</button>' : ''}
       <div class="card row">
         <button class="btn small secondary" id="mOlder" ${older ? '' : 'disabled'}>‹</button>
         <b>${esc(r.monthName)}</b>
@@ -499,10 +500,6 @@
         </table></div></div>` : ''}
       ${r.sections.map(sec).join('')}`;
     view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('balance'); });
-    if ($('#bUpload')) $('#bUpload').onclick = () => { view.dataset.tower = me.tower; view.innerHTML = '<div class="spinner">Loading…</div>';
-      renderAdminBank('<button class="btn small secondary" id="bBack" style="margin-bottom:10px">‹ Balance sheet</button>')
-        .then(() => { $('#bBack').onclick = () => show('balance'); })
-        .catch(e => { view.innerHTML = `<div class="card err">${esc(e.message)}</div>`; }); };
     if (older) $('#mOlder').onclick = () => { balMonth = older; show('balance'); };
     if (newer) $('#mNewer').onclick = () => { balMonth = newer; show('balance'); };
   }
@@ -513,10 +510,9 @@
     disabled: '<span class="chip bad">Disabled</span>' }[s] || esc(s));
 
   async function renderAdmin() {
-    const sub = `<div class="seg">${[['members', '👥 Members'], ['notices', '📢 Notices'], ['bank', '🏦 Bank']].map(([v, l]) =>
+    const sub = `<div class="seg">${[['members', '👥 Members'], ['notices', '📢 Notices']].map(([v, l]) =>
       `<button data-v="${v}" class="${v === adminView ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     if (adminView === 'notices') { view.dataset.tower = me.tower; return renderAdminNotices(sub); }   // notices: own colour
-    if (adminView === 'bank') { view.dataset.tower = me.tower; return renderAdminBank(sub); }
     const r = await api('adminMembers', { tower: expTower || me.tower });
     const c = r.counts;
     const filters = [['all', 'All', c.total], ['active', 'Active', c.active], ['not joined', 'Not joined', c.notJoined],
@@ -595,28 +591,47 @@
       'Password set ✅ - tell the member', 'Set this password for ' + m.login + '? Their current password stops working.');
   }
 
-  // ---- bank statement upload: check first (nothing saved), then save to the Drive folder the daily update reads
-  async function renderAdminBank(sub) {
+  // ---------------------------------------------------------------- bank page (admins + 'Bank' role only; the server checks it)
+  // how far the statement is loaded, is an upload due, the last lines, upload (check first, nothing saved), recent uploads
+  async function renderBank() {
     const st = await api('statementStatus');
+    const light = { ok: ['ok', '🟢 Up to date', 'No upload needed yet.'],
+      due: ['warn', '🟡 Upload due', 'Please upload a new statement.'],
+      overdue: ['bad', '🔴 Upload overdue', 'Please upload a new statement now.'] }[st.level];
+    const ago = d => d === 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
     view.innerHTML = `
-      <h1>${tab === 'admin' ? 'Admin · ' : ''}Bank statement</h1>${sub}
+      <h1>Bank statement</h1>
       <div class="card">
-        <div class="muted">Accounts are loaded up to</div>
-        <div class="amt" style="font-size:1.2em">${st.last ? esc(st.last.date) : '–'}</div>
-        ${st.last ? `<div class="muted">balance ${rupees(st.last.bal)}</div>` : ''}
+        <div class="row"><div><div class="muted">Loaded up to</div>
+          <div class="amt" style="font-size:1.25em">${st.last ? esc(st.last.date) : '–'}</div>
+          ${st.last ? `<div class="muted">${ago(st.last.days)} · balance ${rupees(st.last.bal)}</div>` : ''}</div>
+          <span class="chip ${st.waiting ? 'warn' : light[0]}">${st.waiting ? '⏳ Waiting' : light[1]}</span></div>
+        <p style="margin:10px 0 0">${st.waiting
+          ? `Uploaded by <b>${esc(st.waiting.by)}</b> on ${esc(st.waiting.when)} – it is loaded at the next daily update. No need to upload again.`
+          : esc(light[2])}</p>
       </div>
       <div class="card">
-        <p style="margin-top:0">Download the statement from the bank website as <b>XLS</b> (starting on or before the date above), then choose it here.</p>
+        <b>Upload a statement</b>
+        <p class="muted" style="margin:6px 0 10px">From the bank website, download the statement as <b>XLS</b>, starting on or before
+          <b>${st.last ? esc(st.last.date) : 'the last loaded date'}</b> up to today. Then choose the file here – it is checked first.</p>
         <input type="file" id="bFile" accept=".xls,.txt,.tsv,application/vnd.ms-excel,text/plain">
         <div id="bResult" style="margin-top:10px"></div>
       </div>
-      <h2>Recent uploads</h2>
+      <h2>Last lines in the accounts</h2>
+      ${st.rows.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger">
+        <thead><tr><th class="d">Date</th><th>Description</th><th class="n">Debit</th><th class="n">Credit</th><th class="n">Balance</th></tr></thead>
+        <tbody>${st.rows.map(r => `<tr><td class="d">${esc(r.date)}</td>
+          <td>${esc(r.desc)}${r.flat ? `<div class="sub">flat ${esc(r.flat)}</div>` : ''}</td>
+          <td class="n">${r.debit ? Math.round(r.debit).toLocaleString('en-IN') : ''}</td>
+          <td class="n">${r.credit ? Math.round(r.credit).toLocaleString('en-IN') : ''}</td>
+          <td class="n">${Math.round(r.bal).toLocaleString('en-IN')}</td></tr>`).join('')}</tbody>
+      </table></div><div class="hint" style="padding:6px 4px 0">Newest first · "flat" = payment matched to that flat</div></div>` : '<div class="card muted">No statement lines yet.</div>'}
+      <h2>Recent uploads from the app</h2>
       ${st.uploads.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger">
         <thead><tr><th class="d">Uploaded</th><th>Period</th><th class="c">New</th><th class="n">Credits</th></tr></thead>
-        <tbody>${st.uploads.map(u => `<tr><td class="d">${esc(u.when)}<div class="sub">${esc(u.by)}</div></td>
+        <tbody>${st.uploads.map(u => `<tr><td class="d">${esc(u.when)}<div class="sub">${esc(u.byName || u.by)}</div></td>
           <td>${esc(u.from)} – ${esc(u.to)}</td><td class="c">${u.newRows}</td><td class="n">${rupees(u.credits)}</td></tr>`).join('')}</tbody>
       </table></div></div>` : '<div class="card muted">No uploads from the app yet.</div>'}`;
-    view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
     let file = null;
     const out = $('#bResult');
     const send = confirm => api('statementUpload', { file, confirm });
@@ -646,7 +661,7 @@
             const r = await send(true);
             if (r.problem) throw new Error(r.problem);
             toast('Statement uploaded ✅');
-            show(tab === 'admin' ? 'admin' : 'balance');
+            show('bank');
           } catch (err) { out.insertAdjacentHTML('beforeend', `<div class="err" style="margin-top:6px">${esc(err.message)}</div>`);
                           $('#bSave').disabled = false; $('#bSave').textContent = '⬆️ Upload statement'; }
         };
