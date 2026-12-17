@@ -504,7 +504,7 @@
   async function renderAdmin() {
     const sub = `<div class="seg">${[['members', '👥 Members'], ['notices', '📢 Notices']].map(([v, l]) =>
       `<button data-v="${v}" class="${v === adminView ? 'on' : ''}">${l}</button>`).join('')}</div>`;
-    if (adminView === 'notices') return renderAdminNotices(sub);
+    if (adminView === 'notices') { view.dataset.tower = me.tower; return renderAdminNotices(sub); }   // notices: own colour
     const r = await api('adminMembers', { tower: expTower || me.tower });
     const c = r.counts;
     const filters = [['all', 'All', c.total], ['active', 'Active', c.active], ['not joined', 'Not joined', c.notJoined],
@@ -610,6 +610,7 @@
   }
 
   function showNoticeForm(n) {
+    view.dataset.tower = me.tower;
     const both = me.towers.length > 1;
     const opts = (both ? [['ALL', 'Both towers'], ['T1', 'Tower 1'], ['T2', 'Tower 2']] : [[me.tower, towerName(me.tower)]])
       .map(([v, l]) => `<option value="${v}" ${(n ? n.tower : (both ? 'ALL' : me.tower)) === v ? 'selected' : ''}>${l}</option>`).join('');
