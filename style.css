@@ -97,3 +97,4 @@ table.ledger .sub { font-size: 12px; color: #6b7280; margin-top: 2px; }
 [data-tower="T2"] { --navy: #34654f; --blue: #34654f; --tint: #dcefe4; --tint2: #b7dcc6; --bg: #eef6f1; }
 body, #view { background: var(--bg); }
 #view { min-height: 100vh; }
+table.ledger th, table.ledger th.d, table.ledger th.n, table.ledger th.s { color: #fff; }
