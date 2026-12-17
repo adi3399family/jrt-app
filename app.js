@@ -514,7 +514,7 @@
   // ---- notes on the Maintenance page: admins + the tower's Association members write; everyone of the tower reads
   const noteItem = n => `<div class="item" data-note="${esc(n.id)}">
       <div style="white-space:pre-wrap">${esc(n.text)}</div>
-      <div class="row" style="margin-top:4px"><span class="muted">${esc(n.byName || n.by)} · ${esc(n.date)} ${esc(n.time)}${n.edited ? ' · edited' : ''}${n.private ? ' · 🔒 admins & association only' : ''}</span>
+      <div class="row" style="margin-top:4px"><span class="muted">${esc(n.byName || n.by)} · ${esc(n.date)} ${esc(n.time)}${n.edited ? ' · edited' : ''}</span>
         ${n.canEdit ? `<span><button class="btn small secondary" data-nedit2="${esc(n.id)}">✏️</button>
           <button class="btn small secondary" data-ndel2="${esc(n.id)}">🗑️</button></span>` : ''}</div></div>`;
 
@@ -522,7 +522,6 @@
     return `<h2>📝 Notes</h2>
       ${nt.canAdd ? `<div class="card" id="noteForm">
         <textarea id="nText" rows="3" maxlength="1000" placeholder="Add a note (e.g. 1-305 paid in cash to the treasurer)"></textarea>
-        <label class="check"><input type="checkbox" id="nPriv"> 🔒 Only admins & association can see it</label>
         <div class="row" style="margin-top:8px"><span class="muted" id="nEditing"></span>
           <span><button class="btn small secondary" id="nCancel" hidden>Cancel</button> <button class="btn small" id="nSave">Save note</button></span></div>
       </div>` : ''}
@@ -534,14 +533,14 @@
     const byId = {};
     nt.notes.forEach(n => { byId[n.id] = n; });
     let editing = null;
-    const reset = () => { editing = null; $('#nText').value = ''; $('#nPriv').checked = false; $('#nEditing').textContent = '';
+    const reset = () => { editing = null; $('#nText').value = ''; $('#nEditing').textContent = '';
                           $('#nCancel').hidden = true; $('#nSave').textContent = 'Save note'; };
     if ($('#nSave')) {
       $('#nCancel').onclick = reset;
       $('#nSave').onclick = async () => {
         const b = $('#nSave'); b.disabled = true;
         try {
-          await api('maintNoteSave', { tower: nt.tower, id: editing, text: $('#nText').value, private: $('#nPriv').checked });
+          await api('maintNoteSave', { tower: nt.tower, id: editing, text: $('#nText').value });
           toast(editing ? 'Note updated ✅' : 'Note saved ✅'); show('grid');
         } catch (e) { toast(e.message); b.disabled = false; }
       };
@@ -549,7 +548,7 @@
     view.querySelectorAll('[data-nedit2]').forEach(b => b.onclick = () => {
       const n = byId[b.dataset.nedit2];
       if (!$('#nText')) return toast('Only admins and association members of this tower can edit here.');
-      editing = n.id; $('#nText').value = n.text; $('#nPriv').checked = n.private;
+      editing = n.id; $('#nText').value = n.text;
       $('#nEditing').textContent = 'Editing a note'; $('#nCancel').hidden = false; $('#nSave').textContent = 'Update note';
       $('#noteForm').scrollIntoView({ behavior: 'smooth' }); $('#nText').focus();
     });
