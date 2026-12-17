@@ -428,8 +428,8 @@
         <div class="row"><b>${esc(r.month)}</b><span class="muted">${r.updated ? 'Updated ' + esc(r.updated) : ''}</span></div>
         ${r.received && r.received.total !== null ? `<div class="received">
           <div><div class="muted">Maintenance received</div><div class="big in">${rupees(r.received.total)}</div></div>
-          <div class="muted" style="text-align:right">${r.received.count !== null ? esc(r.received.count) + ' flats' : ''}
-            ${r.received.perFlat ? '× ' + rupees(r.received.perFlat) : ''}
+          <div class="muted" style="text-align:right">${r.received.count !== null ? esc(r.received.count) + ' flats paid' : ''}
+            ${r.received.perFlat ? '<br>' + rupees(r.received.perFlat) + ' per flat' : ''}
             ${r.received.perFlat && r.due ? `<br>Pending ${r.due} × ${rupees(r.received.perFlat)} = <b class="out">${rupees(r.due * r.received.perFlat)}</b>` : ''}</div>
         </div>` : ''}
         <table class="grid">${head}${body}</table>
