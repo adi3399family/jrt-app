@@ -487,6 +487,7 @@
       </div>`;
     view.innerHTML = `
       <h1>Balance sheet · ${towerName(r.tower)}</h1>${towerSeg(r.tower)}
+      ${me.canUploadStatement ? '<button class="btn secondary" id="bUpload" style="margin-bottom:12px">🏦 Upload bank statement</button>' : ''}
       <div class="card row">
         <button class="btn small secondary" id="mOlder" ${older ? '' : 'disabled'}>‹</button>
         <b>${esc(r.monthName)}</b>
@@ -498,6 +499,10 @@
         </table></div></div>` : ''}
       ${r.sections.map(sec).join('')}`;
     view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('balance'); });
+    if ($('#bUpload')) $('#bUpload').onclick = () => { view.dataset.tower = me.tower; view.innerHTML = '<div class="spinner">Loading…</div>';
+      renderAdminBank('<button class="btn small secondary" id="bBack" style="margin-bottom:10px">‹ Balance sheet</button>')
+        .then(() => { $('#bBack').onclick = () => show('balance'); })
+        .catch(e => { view.innerHTML = `<div class="card err">${esc(e.message)}</div>`; }); };
     if (older) $('#mOlder').onclick = () => { balMonth = older; show('balance'); };
     if (newer) $('#mNewer').onclick = () => { balMonth = newer; show('balance'); };
   }
@@ -528,8 +533,8 @@
           <td class="d"><b>${esc(m.flat)}</b></td>
           <td>${esc(m.name || '–')}${m.hasMobile ? '' : '<div class="sub out">no mobile in Setup</div>'}</td>
           <td class="c">${stateChip(m.state)}</td>
-          <td class="c">${m.admin ? '🛠️' : ''}${m.team ? '🧾' : ''}</td></tr>`).join('')}</tbody>
-      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 🧾 team (adds expenses)</div></div>`;
+          <td class="c">${m.admin ? '🛠️' : ''}${m.team ? '🧾' : ''}${m.bank ? '🏦' : ''}</td></tr>`).join('')}</tbody>
+      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 🧾 team (adds expenses) · 🏦 bank (uploads statement)</div></div>`;
     view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
     view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('admin'); });
     view.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { memberFilter = b.dataset.f; show('admin'); });
@@ -555,6 +560,7 @@
       <div class="card">
         <b>Role</b>
         <label class="check"><input type="checkbox" id="gTeam" ${m.team ? 'checked' : ''}> 🧾 Team - can add expenses (admin approves)</label>
+        <label class="check"><input type="checkbox" id="gBank" ${m.bank ? 'checked' : ''}> 🏦 Bank - can upload the bank statement</label>
         <label class="check"><input type="checkbox" id="gAdmin" ${m.admin ? 'checked' : ''} ${canAdminToggle ? '' : 'disabled'}> 🛠️ Admin - approvals, members, notices, both towers</label>
         ${m.fixedAdmin ? '<div class="hint">Permanent admin (set in the app settings).</div>' : ''}
         <button class="btn small" id="gSave" style="margin-top:10px">Save role</button>
@@ -580,7 +586,7 @@
       try { await api('adminMember', Object.assign({ loginId: m.login }, data)); toast(okMsg); show('admin'); }
       catch (e) { $('#err').textContent = e.message; b.disabled = false; }
     };
-    $('#gSave').onclick = () => run($('#gSave'), { op: 'groups', team: $('#gTeam').checked, admin: $('#gAdmin').checked }, 'Role saved ✅');
+    $('#gSave').onclick = () => run($('#gSave'), { op: 'groups', team: $('#gTeam').checked, bank: $('#gBank').checked, admin: $('#gAdmin').checked }, 'Role saved ✅');
     if ($('#aUnlock')) $('#aUnlock').onclick = () => run($('#aUnlock'), { op: 'unlock' }, 'Unlocked ✅');
     if ($('#aEnable')) $('#aEnable').onclick = () => run($('#aEnable'), { op: 'enable' }, 'Login enabled ✅');
     if ($('#aDisable')) $('#aDisable').onclick = () => run($('#aDisable'), { op: 'disable' }, 'Login disabled',
@@ -593,7 +599,7 @@
   async function renderAdminBank(sub) {
     const st = await api('statementStatus');
     view.innerHTML = `
-      <h1>Admin · Bank statement</h1>${sub}
+      <h1>${tab === 'admin' ? 'Admin · ' : ''}Bank statement</h1>${sub}
       <div class="card">
         <div class="muted">Accounts are loaded up to</div>
         <div class="amt" style="font-size:1.2em">${st.last ? esc(st.last.date) : '–'}</div>
@@ -640,7 +646,7 @@
             const r = await send(true);
             if (r.problem) throw new Error(r.problem);
             toast('Statement uploaded ✅');
-            show('admin');
+            show(tab === 'admin' ? 'admin' : 'balance');
           } catch (err) { out.insertAdjacentHTML('beforeend', `<div class="err" style="margin-top:6px">${esc(err.message)}</div>`);
                           $('#bSave').disabled = false; $('#bSave').textContent = '⬆️ Upload statement'; }
         };
