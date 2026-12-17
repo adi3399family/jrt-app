@@ -815,8 +815,9 @@
         <thead><tr><th class="d">Flat</th><th>Name</th><th class="c">${esc(m.lastMonth.slice(0, 3))}</th><th class="c">${esc(m.thisMonth.slice(0, 3))}</th><th class="n">Total</th><th></th></tr></thead>
         <tbody>${r.list.map(x => `<tr><td class="d"><b>${esc(x.flat)}</b></td><td>${esc(x.name || '–')}</td>
           <td class="c">${x.lastDue ? '❌' : ''}</td><td class="c">${x.thisDue ? '⏳' : ''}</td><td class="n">${n0(x.total)}</td>
-          <td class="c">${x.hasMobile ? `<button class="btn small secondary" data-remind="${esc(x.flat)}">🔔</button>` : '<span class="sub out">no mobile</span>'}</td></tr>`).join('')}</tbody>
-      </table></div><div class="hint" style="padding:6px 4px 0">❌ last month unpaid · ⏳ this month not paid yet · 🔔 send a WhatsApp reminder</div></div>`
+          <td class="c">${x.reminded ? `<span class="sub">🔔 Sent${x.reminded.time ? ' ' + esc(x.reminded.time) : ''}${x.reminded.by ? '<br>' + esc(x.reminded.by) : ''}</span>`
+            : x.hasMobile ? `<button class="btn small secondary" data-remind="${esc(x.flat)}">🔔</button>` : '<span class="sub out">no mobile</span>'}</td></tr>`).join('')}</tbody>
+      </table></div><div class="hint" style="padding:6px 4px 0">❌ last month unpaid · ⏳ this month not paid yet · 🔔 send a WhatsApp reminder (one per flat every 6 hours)</div></div>`
       : '<div class="card muted">✅ No pending dues in this tower.</div>'}`;
     view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
     view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; show(tab); });
