@@ -371,6 +371,15 @@
     });
   }
 
+  // 'Paid by' default for a new expense: the logged-in owner's name from the list (exact, else the list name that
+  // starts with the first name, e.g. 'Chandra107'); none found -> 'Choose…'. The member can still pick another name.
+  function myPayer(list) {
+    const n = String(me.name || '').trim().toLowerCase();
+    if (!n) return '';
+    const first = n.split(/\s+/)[0];
+    return list.find(v => v.trim().toLowerCase() === n) || list.find(v => { const w = v.trim().toLowerCase(); return w.startsWith(first) && !/[a-z]/.test(w.charAt(first.length)); }) || '';
+  }
+
   // add a new expense, or edit one (x = an entry from the list: waiting for approval, or added - admins only)
   async function showAddExpense(tower, x) {
     $('#tabs').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.tab === 'expenses'));
@@ -393,8 +402,8 @@
         <label for="xAmt">Amount (₹)</label>
         <input id="xAmt" inputmode="decimal" placeholder="0" value="${esc(x ? x.amount : '')}">
         <label for="xPaid">Paid by</label>
-        ${f.paidBy.length ? `<select id="xPaid"><option value="">Choose…</option>${f.paidBy.map(v => opt(v, x && x.paidBy)).join('')}</select>`
-                          : `<input id="xPaid" maxlength="60" value="${esc(x ? x.paidBy : '')}">`}
+        ${f.paidBy.length ? `<select id="xPaid"><option value="">Choose…</option>${f.paidBy.map(v => opt(v, x ? x.paidBy : myPayer(f.paidBy))).join('')}</select>`
+                          : `<input id="xPaid" maxlength="60" value="${esc(x ? x.paidBy : (me.name || ''))}">`}
         ${f.ratios.length ? `<label for="xRatio">Split between towers</label>
           <select id="xRatio"><option value="">Only ${towerName(f.tower)}</option>${f.ratios.map(v => opt(v, x && x.ratio)).join('')}</select>
           <div class="hint">e.g. 6040 = 60% Tower 1, 40% Tower 2</div>` : ''}
