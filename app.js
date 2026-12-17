@@ -663,7 +663,7 @@
   function renderInstall() {
     const box = $('#installBox');
     if (!box) return;
-    if (standalone()) { box.innerHTML = ''; return; }
+    if (standalone() || !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) { box.innerHTML = ''; return; }
     const ua = navigator.userAgent;
     const ios = /iPhone|iPad|iPod/i.test(ua);
     const inApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)|GSA\//i.test(ua);
@@ -678,8 +678,7 @@
       html = '<p class="muted">To install the app: tap ⋮ (top right) → <b>Open in Chrome</b>, then use the Install button there.</p>';
     } else {
       html = '<p class="muted"><b>Already installed?</b> Open the <b>JRT</b> icon on your home screen.<br>' +
-             'Not yet: in Chrome tap ⋮ (top right) → <b>Install app</b> / <b>Add to Home screen</b>' +
-             ' (on a computer: the install icon in the address bar).</p>';
+             'Not yet: in Chrome tap ⋮ (top right) → <b>Install app</b> / <b>Add to Home screen</b>.</p>';
     }
     box.innerHTML = `<div class="card center">${html}</div>`;
     const b = $('#installBtn');
