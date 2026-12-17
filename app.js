@@ -252,16 +252,16 @@
       ${x.reason ? `<div class="muted">Reason: ${esc(x.reason)}</div>` : ''}
       <div class="actions">
         ${x.hasReceipt ? `<button class="btn small secondary" data-receipt="${esc(x.id)}">🧾 Receipt</button>` : ''}
-        ${pending && admin ? `<button class="btn small ok" data-approve="${esc(x.id)}">Approve</button>
+        ${x.canDecide ? `<button class="btn small ok" data-approve="${esc(x.id)}">Approve</button>
                               <button class="btn small bad" data-reject="${esc(x.id)}">Reject</button>` : ''}
         ${x.canEdit ? `<button class="btn small secondary" data-edit="${esc(x.id)}">✏️ Edit</button>` : ''}
-        ${pending && !admin ? `<button class="btn small secondary" data-cancel="${esc(x.id)}">Withdraw</button>` : ''}
+        ${pending && x.mine ? `<button class="btn small secondary" data-cancel="${esc(x.id)}">Withdraw</button>` : ''}
       </div></div>`;
   }
 
   async function renderExpenses() {
     const [r, q] = await Promise.all([api('expenses', { tower: expTower }),
-      (me.canAddExpense ? api('expenseRequests', { tower: expTower || me.tower }) : Promise.resolve(null))]);
+      (me.canAddExpense || me.canApproveExpense ? api('expenseRequests', { tower: expTower || me.tower }) : Promise.resolve(null))]);
     const seg = towerSeg(r.tower);
     const admin = q && q.isAdmin;
     reqById = {};
@@ -542,8 +542,8 @@
           <td class="d"><b>${esc(m.flat)}</b></td>
           <td>${esc(m.name || '–')}${m.hasMobile ? '' : '<div class="sub out">no mobile in Setup</div>'}</td>
           <td class="c">${stateChip(m.state)}</td>
-          <td class="c">${m.admin ? '🛠️' : ''}${m.team ? '🧾' : ''}${m.bank ? '🏦' : ''}</td></tr>`).join('')}</tbody>
-      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 🧾 team (adds expenses) · 🏦 bank (uploads statement)</div></div>`;
+          <td class="c">${m.admin ? '🛠️' : ''}${m.team ? '🧾' : ''}${m.association ? '🏛️' : ''}${m.bank ? '🏦' : ''}</td></tr>`).join('')}</tbody>
+      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 🧾 team (adds expenses) · 🏛️ association (approves expenses) · 🏦 bank (uploads statement)</div></div>`;
     view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
     view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('admin'); });
     view.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { memberFilter = b.dataset.f; show('admin'); });
@@ -569,6 +569,7 @@
       <div class="card">
         <b>Role</b>
         <label class="check"><input type="checkbox" id="gTeam" ${m.team ? 'checked' : ''}> 🧾 Team - can add expenses (admin approves)</label>
+        <label class="check"><input type="checkbox" id="gAssoc" ${m.association ? 'checked' : ''}> 🏛️ Association - can approve / reject expenses of their tower</label>
         <label class="check"><input type="checkbox" id="gBank" ${m.bank ? 'checked' : ''}> 🏦 Bank - can upload the bank statement</label>
         <label class="check"><input type="checkbox" id="gAdmin" ${m.admin ? 'checked' : ''} ${canAdminToggle ? '' : 'disabled'}> 🛠️ Admin - approvals, members, notices, both towers</label>
         ${m.fixedAdmin ? '<div class="hint">Permanent admin (set in the app settings).</div>' : ''}
@@ -595,7 +596,7 @@
       try { await api('adminMember', Object.assign({ loginId: m.login }, data)); toast(okMsg); show('admin'); }
       catch (e) { $('#err').textContent = e.message; b.disabled = false; }
     };
-    $('#gSave').onclick = () => run($('#gSave'), { op: 'groups', team: $('#gTeam').checked, bank: $('#gBank').checked, admin: $('#gAdmin').checked }, 'Role saved ✅');
+    $('#gSave').onclick = () => run($('#gSave'), { op: 'groups', team: $('#gTeam').checked, bank: $('#gBank').checked, association: $('#gAssoc').checked, admin: $('#gAdmin').checked }, 'Role saved ✅');
     if ($('#aUnlock')) $('#aUnlock').onclick = () => run($('#aUnlock'), { op: 'unlock' }, 'Unlocked ✅');
     if ($('#aEnable')) $('#aEnable').onclick = () => run($('#aEnable'), { op: 'enable' }, 'Login enabled ✅');
     if ($('#aDisable')) $('#aDisable').onclick = () => run($('#aDisable'), { op: 'disable' }, 'Login disabled',

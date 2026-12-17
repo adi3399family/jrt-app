@@ -1,5 +1,5 @@
 // Service worker: caches the app shell so the app installs and opens fast. Data always comes live from the API.
-const CACHE = 'jrt-shell-v20';
+const CACHE = 'jrt-shell-v21';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 self.addEventListener('install', e => {
