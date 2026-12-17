@@ -119,7 +119,16 @@
     me = r.me; startApp();
   }
 
-  function logoutLocal() { localStorage.removeItem('jrt_token'); me = null; }
+  function logoutLocal() { localStorage.removeItem('jrt_token'); me = null; setTheme(''); }
+
+  // tower colours: T1 blue, T2 green. body = own tower (top bar, tabs, phone status bar); #view = tower shown
+  const THEME_COLOR = { T1: '#2962a8', T2: '#34654f' };
+  function setTheme(tower) {
+    if (tower) { document.body.dataset.tower = tower; view.dataset.tower = tower; }
+    else { delete document.body.dataset.tower; delete view.dataset.tower; }
+    const m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute('content', THEME_COLOR[tower] || '#1f3864');
+  }
 
   // ---------------------------------------------------------------- main app
   function startApp() {
@@ -128,6 +137,7 @@
     $('#whoFlat').textContent = me.name ? me.loginId : '';
     $('#modeBadge').hidden = me.mode !== 'mock';
     expTower = me.tower;
+    setTheme(me.tower);
     show('home');
   }
 
@@ -141,6 +151,7 @@
     tab = t;
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
     view.innerHTML = '<div class="spinner">Loading…</div>';
+    view.dataset.tower = ['grid', 'balance', 'expenses'].includes(t) ? (expTower || me.tower) : me.tower;
     try {
       if (t === 'home') await renderHome();
       if (t === 'payments') await renderPayments();
@@ -343,6 +354,7 @@
     $('#tabs').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.tab === 'expenses'));
     view.innerHTML = '<div class="spinner">Loading…</div>';
     let f;
+    view.dataset.tower = tower;
     try { f = await api('expenseForm', { tower }); }
     catch (e) { view.innerHTML = `<div class="card"><div class="err">${esc(e.message)}</div></div>`; return; }
     let receipt = null;
@@ -436,7 +448,7 @@
         <div class="row" style="margin-top:10px">
           <span><span class="chip ok">✓ Paid ${r.paid}</span> <span class="chip warn">Pending ${r.due}</span></span>
         </div>
-        ${r.myFlat ? '<p class="hint">Your flat has a blue border.</p>' : ''}
+        ${r.myFlat ? '<p class="hint">Your flat has an orange border.</p>' : ''}
       </div>
       <p class="muted">Ticked when the payment shows in the bank statement (checked every morning).</p>`;
     view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('grid'); });
