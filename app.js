@@ -519,23 +519,20 @@
           <button class="btn small secondary" data-ndel2="${esc(n.id)}">🗑️</button></span>` : ''}</div></div>`;
 
   function notesHtml(nt) {
-    return `<h2>📝 Notes · ${esc(nt.monthName)}</h2>
+    return `<h2>📝 Notes</h2>
       ${nt.canAdd ? `<div class="card" id="noteForm">
-        <textarea id="nText" rows="3" maxlength="1000" placeholder="Add a note for this month (e.g. 1-305 paid in cash to the treasurer)"></textarea>
+        <textarea id="nText" rows="3" maxlength="1000" placeholder="Add a note (e.g. 1-305 paid in cash to the treasurer)"></textarea>
         <label class="check"><input type="checkbox" id="nPriv"> 🔒 Only admins & association can see it</label>
         <div class="row" style="margin-top:8px"><span class="muted" id="nEditing"></span>
           <span><button class="btn small secondary" id="nCancel" hidden>Cancel</button> <button class="btn small" id="nSave">Save note</button></span></div>
       </div>` : ''}
-      ${nt.current.length ? `<div class="card list">${nt.current.map(noteItem).join('')}</div>`
-        : `<div class="card muted">No notes this month.</div>`}
-      ${nt.earlier.length ? `<details class="card"><summary><b>Earlier notes</b> (${nt.earlier.length})</summary>
-        <div class="list">${nt.earlier.map(n => noteItem(n).replace('<div style="white-space:pre-wrap">',
-          `<div class="muted">${esc(n.month)}</div><div style="white-space:pre-wrap">`)).join('')}</div></details>` : ''}`;
+      ${nt.notes.length ? `<div class="card list">${nt.notes.map(noteItem).join('')}</div>`
+        : `<div class="card muted">No notes yet.</div>`}`;
   }
 
   function bindNotes(nt) {
     const byId = {};
-    nt.current.concat(nt.earlier).forEach(n => { byId[n.id] = n; });
+    nt.notes.forEach(n => { byId[n.id] = n; });
     let editing = null;
     const reset = () => { editing = null; $('#nText').value = ''; $('#nPriv').checked = false; $('#nEditing').textContent = '';
                           $('#nCancel').hidden = true; $('#nSave').textContent = 'Save note'; };
