@@ -169,12 +169,8 @@
         <div class="center"><div class="muted">Last payment</div><div class="amt">${last ? rupees(last.amount) : '–'}</div>
         <div class="muted">${last ? esc(last.date) : ''}</div></div></div></div>
       <h2>My payments</h2>
-      <div class="card list">${pay.payments.length ? pay.payments.slice(0, 12).map(p => `
-        <div class="item row"><div>${esc(p.date)}<span class="muted"> · ${esc(p.mode)}</span></div>
-        <div class="amt">${rupees(p.amount)}</div></div>`).join('')
-        : '<div class="muted">No payments found in the bank statement yet.</div>'}
-        ${pay.payments.length > 12 ? '<button class="btn small secondary" id="allPay" style="margin-top:10px">See all payments</button>' : ''}
-      </div>
+      ${payTable(pay.payments.slice(0, 12), '')}
+      ${pay.payments.length > 12 ? '<button class="btn secondary" id="allPay" style="margin-top:-4px;margin-bottom:12px">See all payments</button>' : ''}
       <h2>Latest notices</h2>
       ${notices.length ? notices.slice(0, 3).map(noticeCard).join('') : '<div class="card muted">No notices.</div>'}
       <div id="installBox"></div>`;
@@ -182,15 +178,27 @@
     renderInstall();
   }
 
+  // payments as a sheet-style table: Date | Month | Mode | Amount (newest first)
+  function payTable(list, title) {
+    if (!list.length) return '<div class="card muted">No payments found in the bank statement yet.</div>';
+    return `<div class="card ledger-card">
+      ${title ? `<div class="row ledger-title"><b>${title}</b><span class="muted">newest first</span></div>` : ''}
+      <div class="ledger-wrap"><table class="ledger pay">
+        <thead><tr><th class="d">Date</th><th>For month</th><th>Mode</th><th class="n">Amount</th></tr></thead>
+        <tbody>${list.map(p => `<tr><td class="d">${esc(/^\d{2} [A-Za-z]{3} \d{4}$/.test(p.date) ? p.date.slice(0, 6) + " '" + p.date.slice(9) : p.date)}</td>
+          <td>${esc(p.month)}</td><td class="who">${esc(p.mode)}</td>
+          <td class="n">${Math.round(p.amount).toLocaleString('en-IN')}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><td class="d"></td><td colspan="2">Total (${list.length})</td>
+          <td class="n">${Math.round(list.reduce((a, p) => a + p.amount, 0)).toLocaleString('en-IN')}</td></tr></tfoot>
+      </table></div></div>`;
+  }
+
   async function renderPayments() {
     const pay = await api('myPayments');
     view.innerHTML = `
       <h1>My payments</h1>
       <div class="card row"><div>This month</div>${statusChip(pay.thisMonth)}</div>
-      <div class="card list">${pay.payments.length ? pay.payments.map(p => `
-        <div class="item row"><div><div>${esc(p.month)}</div><div class="muted">${esc(p.date)} · ${esc(p.mode)}</div></div>
-        <div class="amt">${rupees(p.amount)}</div></div>`).join('') : '<div class="muted">No payments found in the bank statement yet.</div>'}
-      </div>
+      ${payTable(pay.payments, 'All payments')}
       <p class="muted">Payments appear here once the bank statement is processed.</p>`;
   }
 
