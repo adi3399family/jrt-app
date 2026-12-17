@@ -139,6 +139,7 @@
     expTower = me.tower;
     setTheme(me.tower);
     $('#tabs [data-tab="admin"]').hidden = !me.isAdmin;
+    $('#tabs [data-tab="dues"]').hidden = !(me.canApproveExpense && !me.isAdmin);   // Association: own tower (admins: Admin > Dues)
     $('#tabs [data-tab="bank"]').hidden = !me.canUploadStatement;
     const start = (location.hash || '').slice(1);           // opened from a popup: #notices / #expenses
     show(['notices', 'expenses', 'payments', 'grid', 'balance', 'admin', 'bank'].includes(start) && (start !== 'admin' || me.isAdmin) && (start !== 'bank' || me.canUploadStatement) ? start : 'home');
@@ -165,6 +166,7 @@
       if (t === 'grid') await renderGrid();
       if (t === 'balance') await renderBalance();
       if (t === 'admin') await renderAdmin();
+      if (t === 'dues') await renderAdminDues('');
       if (t === 'bank') await renderBank();
       if (t === 'notices') await renderNotices();
     } catch (e) {
@@ -802,7 +804,7 @@
     const r = await api('dues', { tower: expTower || me.tower });
     const m = r.months, n0 = v => Math.round(v || 0).toLocaleString('en-IN');
     view.innerHTML = `
-      <h1>Admin · Dues · ${towerName(r.tower)}</h1>${sub}${towerSeg(r.tower)}
+      <h1>${tab === 'admin' ? 'Admin · ' : ''}Dues · ${towerName(r.tower)}</h1>${sub}${towerSeg(r.tower)}
       <div class="card ledger-card"><div class="ledger-wrap"><table class="ledger summary">
         <thead><tr><th>Pending</th><th class="c">Flats</th><th class="n">₹</th></tr></thead>
         <tbody><tr><td>${esc(m.lastMonth)} <span class="chip bad">overdue</span></td><td class="c">${r.lastCount}</td><td class="n">${n0(r.lastTotal)}</td></tr>
@@ -817,7 +819,7 @@
       </table></div><div class="hint" style="padding:6px 4px 0">❌ last month unpaid · ⏳ this month not paid yet · 🔔 send a WhatsApp reminder</div></div>`
       : '<div class="card muted">✅ No pending dues in this tower.</div>'}`;
     view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
-    view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('admin'); });
+    view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; show(tab); });
     view.querySelectorAll('[data-remind]').forEach(b => b.onclick = async () => {
       const f = b.dataset.remind;
       if (!confirm('Send a WhatsApp maintenance reminder to flat ' + f + '?')) return;
