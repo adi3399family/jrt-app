@@ -839,12 +839,17 @@
   // already allowed: re-register quietly at each start (the phone may have changed its address)
   async function pushRefresh() {
     if (!pushOk() || Notification.permission !== 'granted' || localStorage.getItem('jrt_push') === 'off') return;
-    try { const sub = await pushSub(true); if (sub) await api('pushSubscribe', { sub: sub.toJSON() }); } catch (e) { /* ignore */ }
+    try {
+      const sub = await pushSub(true);
+      if (sub) { await api('pushSubscribe', { sub: sub.toJSON() }); localStorage.setItem('jrt_push_ok', me.loginId); }
+    } catch (e) { localStorage.removeItem('jrt_push_ok'); pushErr = e.message || String(e); }
   }
+  let pushErr = '';
   async function pushOff() {
     if (!pushOk()) return;
     try {
       const sub = await pushSub(false);
+      localStorage.removeItem('jrt_push_ok');
       if (sub) { await api('pushUnsubscribe', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
     } catch (e) { /* ignore */ }
   }
@@ -856,12 +861,15 @@
       box.innerHTML = ios && !standalone() ? '<div class="card muted">🔔 To get notice popups on iPhone, install the app first (below), then open it from the home screen.</div>' : '';
       return;
     }
-    const p = Notification.permission, on = p === 'granted' && localStorage.getItem('jrt_push') !== 'off';
+    // 'on' only after the server saved this phone (jrt_push_ok = the flat it was saved for)
+    const p = Notification.permission, on = p === 'granted' && localStorage.getItem('jrt_push') !== 'off' &&
+      localStorage.getItem('jrt_push_ok') === me.loginId;
     if (p === 'denied') { box.innerHTML = '<div class="card muted">🔕 Popups are blocked for this app. To allow: phone Settings → Apps → Chrome (or JRT) → Notifications.</div>'; return; }
     box.innerHTML = on
       ? '<div class="card row"><span>🔔 Popups are on for this phone</span><button class="btn secondary small" id="pushBtn">Turn off</button></div>'
       : '<div class="card center"><p style="margin-top:0">Get a popup on this phone for new notices' + (me.isAdmin || me.canAddExpense ? ' and expense approvals' : '') + '.</p>' +
-        '<button class="btn" id="pushBtn">🔔 Turn on notifications</button></div>';
+        '<button class="btn" id="pushBtn">🔔 Turn on notifications</button>' +
+        (pushErr ? `<div class="err" style="margin-top:8px">Could not turn on: ${esc(pushErr)}</div>` : '') + '</div>';
     $('#pushBtn').onclick = async () => {
       const b = $('#pushBtn'); b.disabled = true;
       try {
@@ -869,10 +877,12 @@
         else {
           if (await Notification.requestPermission() !== 'granted') throw new Error('Popups were not allowed.');
           const sub = await pushSub(true);
+          if (!sub) throw new Error('the browser gave no push address');
           await api('pushSubscribe', { sub: sub.toJSON() });
-          localStorage.removeItem('jrt_push'); toast('Popups turned on ✅');
+          localStorage.removeItem('jrt_push'); localStorage.setItem('jrt_push_ok', me.loginId); pushErr = '';
+          toast('Popups turned on ✅');
         }
-      } catch (e) { toast(e.message || 'Could not turn on popups'); }
+      } catch (e) { pushErr = e.message || String(e); localStorage.removeItem('jrt_push_ok'); }
       renderPush();
     };
   }
