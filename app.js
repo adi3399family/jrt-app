@@ -195,9 +195,9 @@
     return `<div class="card ledger-card">
       ${title ? `<div class="row ledger-title"><b>${title}</b><span class="muted">newest first</span></div>` : ''}
       <div class="ledger-wrap"><table class="ledger pay">
-        <thead><tr><th class="d">Date</th><th>For month</th><th>Mode</th><th class="n">Amount</th></tr></thead>
+        <thead><tr><th class="d">Date</th><th>For month</th><th class="c">Mode</th><th class="n">Amount</th></tr></thead>
         <tbody>${list.map(p => `<tr><td class="d">${esc(/^\d{2} [A-Za-z]{3} \d{4}$/.test(p.date) ? p.date.slice(0, 6) + " '" + p.date.slice(9) : p.date)}</td>
-          <td>${esc(p.month)}</td><td class="who">${esc(p.mode)}</td>
+          <td>${esc(p.month)}</td><td class="c">${esc(p.mode)}</td>
           <td class="n">${Math.round(p.amount).toLocaleString('en-IN')}</td></tr>`).join('')}</tbody>
         <tfoot><tr><td class="d"></td><td colspan="2">Total (${list.length})</td>
           <td class="n">${Math.round(list.reduce((a, p) => a + p.amount, 0)).toLocaleString('en-IN')}</td></tr></tfoot>
@@ -527,7 +527,9 @@
     } else if (inApp) {
       html = '<p class="muted">To install the app: tap ⋮ (top right) → <b>Open in Chrome</b>, then use the Install button there.</p>';
     } else {
-      html = '<p class="muted">To install: in Chrome tap ⋮ (top right) → <b>Install app</b> or <b>Add to Home screen</b>.</p>';
+      html = '<p class="muted"><b>Already installed?</b> Open the <b>JRT</b> icon on your home screen.<br>' +
+             'Not yet: in Chrome tap ⋮ (top right) → <b>Install app</b> / <b>Add to Home screen</b>' +
+             ' (on a computer: the install icon in the address bar).</p>';
     }
     box.innerHTML = `<div class="card center">${html}</div>`;
     const b = $('#installBtn');
