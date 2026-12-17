@@ -1,0 +1,408 @@
+// JRT App - installable web app. Talks to the Apps Script API (config.js). Keeps only a session token, never the password.
+(function () {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const view = $('#view');
+  let me = null, tab = 'home', expTower = null, reqById = {};
+
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const rupees = n => '₹' + Number(n || 0).toLocaleString('en-IN');
+  const token = () => localStorage.getItem('jrt_token') || '';
+
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.hidden = false;
+    clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, 3500);
+  }
+
+  async function api(action, data) {
+    if (!window.JRT_API_URL) throw new Error('App is not configured yet');
+    const res = await fetch(window.JRT_API_URL, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ action, token: token() }, data || {})),
+    });
+    // Google sometimes answers with an HTML error page (e.g. right after a new version is published)
+    const text = await res.text();
+    let j;
+    try { j = JSON.parse(text); } catch (e) {
+      throw new Error('The server did not answer properly. Please check the list - your change may already be saved - then try again.');
+    }
+    if (!j.ok) {
+      if (j.error === 'LOGIN') { logoutLocal(); throw new Error('Please log in again'); }
+      throw new Error(j.error || 'Something went wrong');
+    }
+    return j.data;
+  }
+
+  // ---------------------------------------------------------------- login screens
+  function showLogin(msg) {
+    $('#topbar').hidden = true; $('#tabs').hidden = true;
+    view.innerHTML = `
+      <div class="login-logo">🏢</div>
+      <h1 class="center">Janaki Rama Towers</h1>
+      <div class="card">
+        <label for="lid">Flat code</label>
+        <input id="lid" placeholder="T1-101" autocapitalize="characters" autocomplete="username" value="${esc(localStorage.getItem('jrt_last') || '')}">
+        <label for="pwd">Password</label>
+        <input id="pwd" type="password" autocomplete="current-password">
+        <button class="btn" id="go">Log in</button>
+        <div class="err" id="err">${esc(msg || '')}</div>
+      </div>
+      <div class="card">
+        <p class="muted">New here, or forgot your password?</p>
+        <button class="btn secondary" id="first">📲 Get a code on WhatsApp</button>
+      </div>
+      <p class="muted center">Your flat code is T1 or T2, a dash, and your flat number - for example T1-101.</p>`;
+    $('#go').onclick = async () => {
+      const b = $('#go'); b.disabled = true; $('#err').textContent = '';
+      try {
+        const r = await api('login', { loginId: $('#lid').value, password: $('#pwd').value });
+        signedIn(r);
+      } catch (e) { $('#err').textContent = e.message; } finally { b.disabled = false; }
+    };
+    $('#pwd').onkeydown = e => { if (e.key === 'Enter') $('#go').click(); };
+    $('#first').onclick = () => showRequestCode($('#lid').value);
+  }
+
+  function showRequestCode(prefill) {
+    view.innerHTML = `
+      <h1>Set your password</h1>
+      <div class="card">
+        <p class="muted">We will send a 6-digit code on WhatsApp to the mobile number registered for your flat.</p>
+        <label for="lid">Flat code</label>
+        <input id="lid" placeholder="T1-101" autocapitalize="characters" value="${esc(prefill || '')}">
+        <button class="btn" id="send">Send code</button>
+        <div class="err" id="err"></div>
+      </div>
+      <button class="btn secondary" id="back">Back to log in</button>`;
+    $('#back').onclick = () => showLogin();
+    $('#send').onclick = async () => {
+      const b = $('#send'); b.disabled = true; $('#err').textContent = '';
+      try {
+        const r = await api('requestCode', { loginId: $('#lid').value });
+        showSetPassword($('#lid').value, r);
+      } catch (e) { $('#err').textContent = e.message; } finally { b.disabled = false; }
+    };
+  }
+
+  function showSetPassword(loginId, info) {
+    view.innerHTML = `
+      <h1>Enter the code</h1>
+      <div class="card">
+        <p class="muted">Code sent on WhatsApp to ${esc(info.sentTo)}. It is valid for ${esc(info.minutes)} minutes.</p>
+        <label for="code">6-digit code</label>
+        <input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+        <label for="p1">New password (at least 6 characters)</label>
+        <input id="p1" type="password" autocomplete="new-password">
+        <label for="p2">Repeat new password</label>
+        <input id="p2" type="password" autocomplete="new-password">
+        <button class="btn" id="save">Save and log in</button>
+        <div class="err" id="err"></div>
+      </div>
+      <button class="btn secondary" id="back">Back</button>`;
+    $('#back').onclick = () => showRequestCode(loginId);
+    $('#save').onclick = async () => {
+      $('#err').textContent = '';
+      if ($('#p1').value !== $('#p2').value) { $('#err').textContent = 'The two passwords are not the same.'; return; }
+      const b = $('#save'); b.disabled = true;
+      try {
+        const r = await api('setPassword', { loginId, code: $('#code').value, password: $('#p1').value });
+        toast('Password saved ✅'); signedIn(r);
+      } catch (e) { $('#err').textContent = e.message; } finally { b.disabled = false; }
+    };
+  }
+
+  function signedIn(r) {
+    localStorage.setItem('jrt_token', r.token);
+    localStorage.setItem('jrt_last', r.me.loginId);
+    me = r.me; startApp();
+  }
+
+  function logoutLocal() { localStorage.removeItem('jrt_token'); me = null; }
+
+  // ---------------------------------------------------------------- main app
+  function startApp() {
+    $('#topbar').hidden = false; $('#tabs').hidden = false;
+    $('#whoName').textContent = me.name || me.loginId;
+    $('#whoFlat').textContent = me.name ? me.loginId : '';
+    $('#modeBadge').hidden = me.mode !== 'mock';
+    expTower = me.tower;
+    show('home');
+  }
+
+  document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => show(b.dataset.tab));
+  $('#logoutBtn').onclick = async () => {
+    try { await api('logout'); } catch (e) { /* ignore */ }
+    logoutLocal(); showLogin('Logged out.');
+  };
+
+  async function show(t) {
+    tab = t;
+    document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+    view.innerHTML = '<div class="spinner">Loading…</div>';
+    try {
+      if (t === 'home') await renderHome();
+      if (t === 'payments') await renderPayments();
+      if (t === 'expenses') await renderExpenses();
+      if (t === 'notices') await renderNotices();
+    } catch (e) {
+      if (!token()) return showLogin(e.message);
+      view.innerHTML = `<div class="card"><div class="err">${esc(e.message)}</div><button class="btn" id="retry">Try again</button></div>`;
+      $('#retry').onclick = () => show(t);
+    }
+  }
+
+  const statusChip = s => s === 'paid' ? '<span class="chip ok">✅ Paid</span>'
+    : s === 'pending' ? '<span class="chip warn">⏳ Pending</span>' : '<span class="chip">–</span>';
+
+  async function renderHome() {
+    const [pay, notices] = await Promise.all([api('myPayments'), api('notices')]);
+    const last = pay.payments[0];
+    view.innerHTML = `
+      <h1>Welcome, ${esc(me.name || me.loginId)}</h1>
+      ${me.name ? `<p class="muted" style="margin-top:-10px">Flat ${esc(me.loginId)}</p>` : ''}
+      <div class="card"><div class="row"><div><div class="muted">This month's maintenance</div>
+        <div style="margin-top:6px">${statusChip(pay.thisMonth)}</div></div>
+        <div class="center"><div class="muted">Last payment</div><div class="amt">${last ? rupees(last.amount) : '–'}</div>
+        <div class="muted">${last ? esc(last.date) : ''}</div></div></div></div>
+      <h2>My payments</h2>
+      <div class="card list">${pay.payments.length ? pay.payments.slice(0, 12).map(p => `
+        <div class="item row"><div>${esc(p.date)}<span class="muted"> · ${esc(p.mode)}</span></div>
+        <div class="amt">${rupees(p.amount)}</div></div>`).join('')
+        : '<div class="muted">No payments found in the bank statement yet.</div>'}
+        ${pay.payments.length > 12 ? '<button class="btn small secondary" id="allPay" style="margin-top:10px">See all payments</button>' : ''}
+      </div>
+      <h2>Latest notices</h2>
+      ${notices.length ? notices.slice(0, 3).map(noticeCard).join('') : '<div class="card muted">No notices.</div>'}`;
+    if ($('#allPay')) $('#allPay').onclick = () => show('payments');
+  }
+
+  async function renderPayments() {
+    const pay = await api('myPayments');
+    view.innerHTML = `
+      <h1>My payments</h1>
+      <div class="card row"><div>This month</div>${statusChip(pay.thisMonth)}</div>
+      <div class="card list">${pay.payments.length ? pay.payments.map(p => `
+        <div class="item row"><div><div>${esc(p.month)}</div><div class="muted">${esc(p.date)} · ${esc(p.mode)}</div></div>
+        <div class="amt">${rupees(p.amount)}</div></div>`).join('') : '<div class="muted">No payments found in the bank statement yet.</div>'}
+      </div>
+      <p class="muted">Payments appear here once the bank statement is processed.</p>`;
+  }
+
+  const towerName = t => (t === 'T1' ? 'Tower 1' : 'Tower 2');
+  const towerSeg = cur => (me.towers.length > 1 ? `<div class="seg">${me.towers.map(t =>
+    `<button data-t="${t}" class="${t === cur ? 'on' : ''}">${towerName(t)}</button>`).join('')}</div>` : '');
+
+  const reqChip = s => ({ pending: '<span class="chip warn">⏳ Waiting approval</span>',
+    added: '<span class="chip ok">✅ Added</span>', rejected: '<span class="chip bad">❌ Rejected</span>',
+    cancelled: '<span class="chip">Withdrawn</span>' }[s] || `<span class="chip">${esc(s)}</span>`);
+
+  function reqCard(x, admin, pending) {
+    return `<div class="item">
+      <div class="row"><div>${esc(x.description)}</div><div class="amt">${rupees(x.amount)}</div></div>
+      <div class="row"><div class="muted">${esc(x.date)} · ${esc(x.paidBy)}${x.ratio ? ' · split ' + esc(x.ratio) : ''}${me.towers.length > 1 ? ' · ' + esc(towerName(x.tower)) : ''}</div>${reqChip(x.status)}</div>
+      ${admin ? `<div class="muted">By ${esc(x.byName || '')} ${esc(x.by)} on ${esc(x.created)}</div>` : ''}
+      ${x.note ? `<div class="muted">📝 ${esc(x.note)}</div>` : ''}
+      ${x.reason ? `<div class="muted">Reason: ${esc(x.reason)}</div>` : ''}
+      <div class="actions">
+        ${x.hasReceipt ? `<button class="btn small secondary" data-receipt="${esc(x.id)}">🧾 Receipt</button>` : ''}
+        ${pending && admin ? `<button class="btn small ok" data-approve="${esc(x.id)}">Approve</button>
+                              <button class="btn small bad" data-reject="${esc(x.id)}">Reject</button>` : ''}
+        ${x.canEdit ? `<button class="btn small secondary" data-edit="${esc(x.id)}">✏️ Edit</button>` : ''}
+        ${pending && !admin ? `<button class="btn small secondary" data-cancel="${esc(x.id)}">Withdraw</button>` : ''}
+      </div></div>`;
+  }
+
+  async function renderExpenses() {
+    const [r, q] = await Promise.all([api('expenses', { tower: expTower }),
+      (me.canAddExpense ? api('expenseRequests') : Promise.resolve(null))]);
+    const seg = towerSeg(r.tower);
+    const admin = q && q.isAdmin;
+    reqById = {};
+    if (q) q.pending.concat(q.recent).forEach(x => { reqById[x.id] = x; });
+    const reqHtml = !q ? '' : `
+      ${q.pending.length ? `<h2>${admin ? 'Waiting for your approval' : 'Sent for approval'} (${q.pending.length})</h2>
+        <div class="card list">${q.pending.map(x => reqCard(x, admin, true)).join('')}</div>` : ''}
+      ${q.recent.length ? `<details class="card"><summary><b>${admin ? 'Recent app entries' : 'My entries'}</b> (${q.recent.length})</summary>
+        <div class="list">${q.recent.map(x => reqCard(x, admin, false)).join('')}</div></details>` : ''}`;
+    view.innerHTML = `
+      <h1>Expenses · ${towerName(r.tower)}</h1>${seg}
+      ${me.canAddExpense ? '<button class="btn add-btn" id="addExp">➕ Add expense</button>' : ''}
+      ${reqHtml}
+      ${r.pendingCount ? `<div class="card row"><div>Waiting for transfer</div><div class="amt">${r.pendingCount} · ${rupees(r.pendingAmount)}</div></div>` : ''}
+      <div class="card list">${r.expenses.length ? r.expenses.map(e => `
+        <div class="item"><div class="row"><div>${esc(e.description)}</div><div class="amt">${rupees(e.amount)}</div></div>
+        <div class="row"><div class="muted">${esc(e.date || 'no date')} · ${esc(e.paidBy)}</div>
+        ${e.transferred ? '<span class="chip ok">Transferred</span>' : '<span class="chip warn">Pending</span>'}</div>
+        ${e.note ? `<div class="muted">${esc(e.note)}</div>` : ''}</div>`).join('') : '<div class="muted">No expenses.</div>'}
+      </div>`;
+    view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('expenses'); });
+    if ($('#addExp')) $('#addExp').onclick = () => showAddExpense(expTower || me.tower);
+    bindRequestButtons(() => show('expenses'));
+  }
+
+  function bindRequestButtons(refresh) {
+    view.querySelectorAll('[data-receipt]').forEach(b => b.onclick = () => openReceipt(b.dataset.receipt, b));
+    view.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
+      const x = reqById[b.dataset.edit];
+      if (x) showAddExpense(x.tower, x);
+    });
+    view.querySelectorAll('[data-approve]').forEach(b => b.onclick = async () => {
+      const card = b.closest('.item');
+      if (!confirm('Approve this expense? It will be added to the expenses sheet.\n\n' + card.querySelector('.row').innerText)) return;
+      await decide(b, { id: b.dataset.approve, decision: 'approve' }, 'Approved and added ✅', refresh);
+    });
+    view.querySelectorAll('[data-reject]').forEach(b => b.onclick = async () => {
+      const reason = prompt('Reason for rejecting (sent to the person who entered it):');
+      if (reason === null) return;
+      if (!reason.trim()) { toast('Please give a reason.'); return; }
+      await decide(b, { id: b.dataset.reject, decision: 'reject', reason }, 'Rejected', refresh);
+    });
+    view.querySelectorAll('[data-cancel]').forEach(b => b.onclick = async () => {
+      if (!confirm('Withdraw this expense?')) return;
+      b.disabled = true;
+      try { await api('cancelExpense', { id: b.dataset.cancel }); toast('Withdrawn'); refresh(); }
+      catch (e) { toast(e.message); b.disabled = false; }
+    });
+  }
+
+  async function decide(b, data, okMsg, refresh) {
+    b.closest('.actions').querySelectorAll('button').forEach(x => { x.disabled = true; });
+    try { await api('decideExpense', data); toast(okMsg); refresh(); }
+    catch (e) { toast(e.message); b.closest('.actions').querySelectorAll('button').forEach(x => { x.disabled = false; }); }
+  }
+
+  async function openReceipt(id, b) {
+    if (b) b.disabled = true;
+    try {
+      const r = await api('receipt', { id });
+      const bytes = Uint8Array.from(atob(r.data), c => c.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: r.mime }));
+      if (r.mime === 'application/pdf') { window.open(url, '_blank'); return; }
+      const m = document.createElement('div');
+      m.className = 'modal';
+      m.innerHTML = `<button class="close" aria-label="Close">×</button><img alt="Receipt" src="${url}">`;
+      m.onclick = () => { m.remove(); URL.revokeObjectURL(url); };
+      document.body.appendChild(m);
+    } catch (e) { toast(e.message); } finally { if (b) b.disabled = false; }
+  }
+
+  // ---------------------------------------------------------------- add expense
+  // photos are shrunk on the phone (max 1600 px, JPEG) before upload: fast on mobile data, small in Drive
+  function shrinkImage(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const s = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        const d = c.toDataURL('image/jpeg', 0.75);
+        resolve({ mime: 'image/jpeg', data: d.split(',')[1], preview: d });
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('This photo could not be read. Try a JPG/PNG photo.')); };
+      img.src = url;
+    });
+  }
+
+  function readPdf(file) {
+    return new Promise((resolve, reject) => {
+      if (file.size > 4 * 1024 * 1024) { reject(new Error('PDF is too large (max 4 MB).')); return; }
+      const fr = new FileReader();
+      fr.onload = () => resolve({ mime: 'application/pdf', data: String(fr.result).split(',')[1] });
+      fr.onerror = () => reject(new Error('The PDF could not be read.'));
+      fr.readAsDataURL(file);
+    });
+  }
+
+  // add a new expense, or edit one (x = an entry from the list: waiting for approval, or added - admins only)
+  async function showAddExpense(tower, x) {
+    $('#tabs').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.tab === 'expenses'));
+    view.innerHTML = '<div class="spinner">Loading…</div>';
+    let f;
+    try { f = await api('expenseForm', { tower }); }
+    catch (e) { view.innerHTML = `<div class="card"><div class="err">${esc(e.message)}</div></div>`; return; }
+    let receipt = null;
+    const saveLabel = x ? 'Save changes' : (f.needsApproval ? 'Send for approval' : 'Add to expenses sheet');
+    const opt = (v, sel) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(v)}</option>`;
+    view.innerHTML = `
+      <h1>${x ? 'Edit expense' : 'Add expense'} · ${towerName(f.tower)}</h1>${x ? '' : towerSeg(f.tower)}
+      ${x && x.status === 'added' ? `<div class="card muted">✏️ This corrects row ${esc(x.row)} in the ${towerName(f.tower)} expenses sheet.</div>` : ''}
+      <div class="card">
+        <label for="xDate">Date the money was spent</label>
+        <input id="xDate" type="date" max="${esc(f.today)}" value="${esc(x ? x.iso : f.today)}">
+        <label for="xDesc">What was it for?</label>
+        <input id="xDesc" maxlength="150" placeholder="e.g. Lift AMC - December" value="${esc(x ? x.description : '')}">
+        <label for="xAmt">Amount (₹)</label>
+        <input id="xAmt" inputmode="decimal" placeholder="0" value="${esc(x ? x.amount : '')}">
+        <label for="xPaid">Paid by</label>
+        ${f.paidBy.length ? `<select id="xPaid"><option value="">Choose…</option>${f.paidBy.map(v => opt(v, x && x.paidBy)).join('')}</select>`
+                          : `<input id="xPaid" maxlength="60" value="${esc(x ? x.paidBy : '')}">`}
+        ${f.ratios.length ? `<label for="xRatio">Split between towers</label>
+          <select id="xRatio"><option value="">Only ${towerName(f.tower)}</option>${f.ratios.map(v => opt(v, x && x.ratio)).join('')}</select>
+          <div class="hint">e.g. 6040 = 60% Tower 1, 40% Tower 2</div>` : ''}
+        <label for="xNote">Note (optional)</label>
+        <textarea id="xNote" maxlength="200">${esc(x ? x.note : '')}</textarea>
+        <label for="xFile">${x && x.hasReceipt ? 'Replace the receipt (optional)' : 'Receipt / bill - photo or PDF (optional)'}</label>
+        <input id="xFile" type="file" accept="image/*,application/pdf">
+        <div id="xPrev"></div>
+        <button class="btn" id="xSave">${saveLabel}</button>
+        <div class="err" id="err"></div>
+        ${f.needsApproval && !x ? '<p class="hint">An admin checks it first; you get a WhatsApp message when it is approved.</p>' : ''}
+      </div>
+      <button class="btn secondary" id="xBack">Cancel</button>`;
+    view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; showAddExpense(b.dataset.t); });
+    $('#xBack').onclick = () => show('expenses');
+    $('#xFile').onchange = async () => {
+      const file = $('#xFile').files[0];
+      receipt = null; $('#xPrev').innerHTML = ''; $('#err').textContent = '';
+      if (!file) return;
+      try {
+        receipt = file.type === 'application/pdf' ? await readPdf(file) : await shrinkImage(file);
+        $('#xPrev').innerHTML = receipt.preview ? `<img class="receipt-prev" alt="Receipt" src="${receipt.preview}">`
+                                                : `<div class="hint">📄 ${esc(file.name)}</div>`;
+      } catch (e) { $('#err').textContent = e.message; $('#xFile').value = ''; }
+    };
+    $('#xSave').onclick = async () => {
+      const b = $('#xSave'); $('#err').textContent = '';
+      const data = { tower: f.tower, date: $('#xDate').value, description: $('#xDesc').value, amount: $('#xAmt').value,
+                     paidBy: $('#xPaid').value, ratio: $('#xRatio') ? $('#xRatio').value : '', note: $('#xNote').value };
+      if (!data.date) { $('#err').textContent = 'Please enter the date.'; return; }
+      if (!data.description.trim()) { $('#err').textContent = 'Please describe the expense.'; return; }
+      if (!(Number(String(data.amount).replace(/[₹,\s]/g, '')) > 0)) { $('#err').textContent = 'Please enter the amount.'; return; }
+      if (!data.paidBy) { $('#err').textContent = 'Please choose who paid.'; return; }
+      if (receipt) data.receipt = { mime: receipt.mime, data: receipt.data };
+      b.disabled = true; b.textContent = 'Saving…';
+      try {
+        if (x) {
+          data.id = x.id;
+          const r = await api('editExpense', data);
+          toast(r.row ? `Row ${r.row} corrected ✅` : 'Changes saved ✅');
+        } else {
+          const r = await api('addExpense', data);
+          toast(r.status === 'added' ? `Added to the ${towerName(f.tower)} expenses sheet ✅` : 'Sent for approval ✅');
+        }
+        expTower = f.tower; show('expenses');
+      } catch (e) {
+        $('#err').textContent = e.message; b.disabled = false;
+        b.textContent = saveLabel;
+      }
+    };
+  }
+
+  const noticeCard = n => `<div class="card"><div class="row"><b>${esc(n.title)}</b><span class="muted">${esc(n.date)}</span></div>
+    <div style="white-space:pre-wrap;margin-top:6px">${esc(n.text)}</div></div>`;
+
+  async function renderNotices() {
+    const list = await api('notices');
+    view.innerHTML = `<h1>Notices</h1>${list.length ? list.map(noticeCard).join('') : '<div class="card muted">No notices.</div>'}`;
+  }
+
+  // ---------------------------------------------------------------- start
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (token()) {
+    api('me').then(m => { me = m; startApp(); }).catch(e => showLogin(token() ? e.message : ''));
+  } else {
+    showLogin();
+  }
+})();
