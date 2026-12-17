@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const view = $('#view');
-  let me = null, tab = 'home', expTower = null, reqById = {}, balMonth = '';
+  let me = null, tab = 'home', expTower = null, reqById = {}, balMonth = '', adminView = 'members', memberFilter = 'all';
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const rupees = n => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -138,6 +138,7 @@
     $('#modeBadge').hidden = me.mode !== 'mock';
     expTower = me.tower;
     setTheme(me.tower);
+    $('#tabs [data-tab="admin"]').hidden = !me.isAdmin;
     show('home');
   }
 
@@ -151,13 +152,14 @@
     tab = t;
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
     view.innerHTML = '<div class="spinner">Loading…</div>';
-    view.dataset.tower = ['grid', 'balance', 'expenses'].includes(t) ? (expTower || me.tower) : me.tower;
+    view.dataset.tower = ['grid', 'balance', 'expenses', 'admin'].includes(t) ? (expTower || me.tower) : me.tower;
     try {
       if (t === 'home') await renderHome();
       if (t === 'payments') await renderPayments();
       if (t === 'expenses') await renderExpenses();
       if (t === 'grid') await renderGrid();
       if (t === 'balance') await renderBalance();
+      if (t === 'admin') await renderAdmin();
       if (t === 'notices') await renderNotices();
     } catch (e) {
       if (!token()) return showLogin(e.message);
@@ -492,6 +494,154 @@
     view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('balance'); });
     if (older) $('#mOlder').onclick = () => { balMonth = older; show('balance'); };
     if (newer) $('#mNewer').onclick = () => { balMonth = newer; show('balance'); };
+  }
+
+  // ---------------------------------------------------------------- admin: members & logins, notices
+  const stateChip = s => ({ active: '<span class="chip ok">Active</span>', 'not joined': '<span class="chip">Not joined</span>',
+    invited: '<span class="chip warn">Code sent</span>', locked: '<span class="chip bad">Locked</span>',
+    disabled: '<span class="chip bad">Disabled</span>' }[s] || esc(s));
+
+  async function renderAdmin() {
+    const sub = `<div class="seg">${[['members', '👥 Members'], ['notices', '📢 Notices']].map(([v, l]) =>
+      `<button data-v="${v}" class="${v === adminView ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    if (adminView === 'notices') return renderAdminNotices(sub);
+    const r = await api('adminMembers', { tower: expTower || me.tower });
+    const c = r.counts;
+    const filters = [['all', 'All', c.total], ['active', 'Active', c.active], ['not joined', 'Not joined', c.notJoined],
+      ['invited', 'Code sent', c.invited], ['locked', 'Locked', c.locked], ['disabled', 'Disabled', c.disabled]]
+      .filter(f => f[0] === 'all' || f[2]);
+    const shown = r.members.filter(m => memberFilter === 'all' || m.state === memberFilter);
+    view.innerHTML = `
+      <h1>Admin · ${towerName(r.tower)}</h1>${sub}${towerSeg(r.tower)}
+      <div class="filters">${filters.map(f => `<button class="chip ${f[0] === memberFilter ? 'on' : ''}" data-f="${esc(f[0])}">${f[1]} ${f[2]}</button>`).join('')}</div>
+      <input id="mSearch" placeholder="Search flat or name" style="margin-bottom:10px">
+      <div class="card ledger-card"><div class="ledger-wrap"><table class="ledger members">
+        <thead><tr><th class="d">Flat</th><th>Name</th><th class="c">Login</th><th class="c">Role</th></tr></thead>
+        <tbody>${shown.map(m => `<tr data-login="${esc(m.login)}" data-q="${esc((m.login + ' ' + m.name).toLowerCase())}">
+          <td class="d"><b>${esc(m.flat)}</b></td>
+          <td>${esc(m.name || '–')}${m.hasMobile ? '' : '<div class="sub out">no mobile in Setup</div>'}</td>
+          <td class="c">${stateChip(m.state)}</td>
+          <td class="c">${m.admin ? '🛠️' : ''}${m.team ? '🧾' : ''}</td></tr>`).join('')}</tbody>
+      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 🧾 team (adds expenses)</div></div>`;
+    view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
+    view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('admin'); });
+    view.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { memberFilter = b.dataset.f; show('admin'); });
+    $('#mSearch').oninput = e => {
+      const q = e.target.value.trim().toLowerCase();
+      view.querySelectorAll('tr[data-q]').forEach(tr => { tr.hidden = q && !tr.dataset.q.includes(q); });
+    };
+    const byLogin = {};
+    r.members.forEach(m => { byLogin[m.login] = m; });
+    view.querySelectorAll('tr[data-login]').forEach(tr => tr.onclick = () => showMember(byLogin[tr.dataset.login]));
+  }
+
+  function showMember(m) {
+    const canAdminToggle = !m.fixedAdmin && !m.me;
+    view.innerHTML = `
+      <h1>${esc(m.login)}</h1>
+      <div class="card">
+        <div class="row"><b>${esc(m.name || '–')}</b>${stateChip(m.state)}</div>
+        ${m.tenant ? `<div class="muted">Tenant: ${esc(m.tenant)}</div>` : ''}
+        <div class="muted">${m.hasMobile ? 'WhatsApp ******' + esc(m.mobileEnd) : '⚠️ No mobile number in the Setup tab - cannot get WhatsApp codes'}</div>
+        <div class="muted">${m.lastLogin ? 'Last login ' + esc(m.lastLogin) : 'Never logged in'}</div>
+      </div>
+      <div class="card">
+        <b>Role</b>
+        <label class="check"><input type="checkbox" id="gTeam" ${m.team ? 'checked' : ''}> 🧾 Team - can add expenses (admin approves)</label>
+        <label class="check"><input type="checkbox" id="gAdmin" ${m.admin ? 'checked' : ''} ${canAdminToggle ? '' : 'disabled'}> 🛠️ Admin - approvals, members, notices, both towers</label>
+        ${m.fixedAdmin ? '<div class="hint">Permanent admin (set in the app settings).</div>' : ''}
+        <button class="btn small" id="gSave" style="margin-top:10px">Save role</button>
+      </div>
+      <div class="card">
+        <b>Login</b>
+        <div class="actions">
+          ${m.state === 'locked' ? '<button class="btn small" id="aUnlock">🔓 Unlock now</button>' : ''}
+          ${m.state === 'disabled' ? '<button class="btn small ok" id="aEnable">Enable login</button>'
+            : (m.me || m.fixedAdmin ? '' : '<button class="btn small bad" id="aDisable">Disable login</button>')}
+        </div>
+        ${m.me ? '' : `<label for="aPwd">Set a password for this flat (for members who cannot get the WhatsApp code)</label>
+        <input id="aPwd" type="text" autocomplete="off" placeholder="at least 6 characters">
+        <button class="btn small" id="aSetPwd" style="margin-top:8px">Set password</button>
+        <div class="hint">Tell the member this password; they can change it later with "Get a code on WhatsApp".</div>`}
+        <div class="err" id="err"></div>
+      </div>
+      <button class="btn secondary" id="mBack">Back to members</button>`;
+    $('#mBack').onclick = () => show('admin');
+    const run = async (b, data, okMsg, confirmMsg) => {
+      if (confirmMsg && !confirm(confirmMsg)) return;
+      b.disabled = true; $('#err').textContent = '';
+      try { await api('adminMember', Object.assign({ loginId: m.login }, data)); toast(okMsg); show('admin'); }
+      catch (e) { $('#err').textContent = e.message; b.disabled = false; }
+    };
+    $('#gSave').onclick = () => run($('#gSave'), { op: 'groups', team: $('#gTeam').checked, admin: $('#gAdmin').checked }, 'Role saved ✅');
+    if ($('#aUnlock')) $('#aUnlock').onclick = () => run($('#aUnlock'), { op: 'unlock' }, 'Unlocked ✅');
+    if ($('#aEnable')) $('#aEnable').onclick = () => run($('#aEnable'), { op: 'enable' }, 'Login enabled ✅');
+    if ($('#aDisable')) $('#aDisable').onclick = () => run($('#aDisable'), { op: 'disable' }, 'Login disabled',
+      'Disable ' + m.login + '? They are logged out and cannot log in until enabled again.');
+    if ($('#aSetPwd')) $('#aSetPwd').onclick = () => run($('#aSetPwd'), { op: 'password', password: $('#aPwd').value },
+      'Password set ✅ - tell the member', 'Set this password for ' + m.login + '? Their current password stops working.');
+  }
+
+  async function renderAdminNotices(sub) {
+    const list = await api('adminNotices');
+    const tl = t => ({ T1: 'Tower 1', T2: 'Tower 2', ALL: 'Both towers' }[t] || t);
+    view.innerHTML = `
+      <h1>Admin · Notices</h1>${sub}
+      <button class="btn add-btn" id="nNew">➕ New notice</button>
+      ${list.length ? list.map(n => `<div class="card">
+        <div class="row"><b>${esc(n.title)}</b><span class="chip">${esc(tl(n.tower))}</span></div>
+        <div style="white-space:pre-wrap;margin-top:6px">${esc(n.text)}</div>
+        <div class="muted" style="margin-top:6px">${esc(n.date)}${n.by ? ' · ' + esc(n.by) : ''}</div>
+        <div class="actions"><button class="btn small secondary" data-nedit="${n.row}">✏️ Edit</button>
+          <button class="btn small secondary" data-ndel="${n.row}">🗑️ Delete</button></div></div>`).join('')
+        : '<div class="card muted">No notices yet.</div>'}`;
+    view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
+    const byRow = {};
+    list.forEach(n => { byRow[n.row] = n; });
+    $('#nNew').onclick = () => showNoticeForm(null);
+    view.querySelectorAll('[data-nedit]').forEach(b => b.onclick = () => showNoticeForm(byRow[b.dataset.nedit]));
+    view.querySelectorAll('[data-ndel]').forEach(b => b.onclick = async () => {
+      const n = byRow[b.dataset.ndel];
+      if (!confirm('Delete the notice "' + n.title + '"?')) return;
+      b.disabled = true;
+      try { await api('adminDeleteNotice', { row: n.row, oldTitle: n.title }); toast('Notice deleted'); show('admin'); }
+      catch (e) { toast(e.message); b.disabled = false; }
+    });
+  }
+
+  function showNoticeForm(n) {
+    const both = me.towers.length > 1;
+    const opts = (both ? [['ALL', 'Both towers'], ['T1', 'Tower 1'], ['T2', 'Tower 2']] : [[me.tower, towerName(me.tower)]])
+      .map(([v, l]) => `<option value="${v}" ${(n ? n.tower : (both ? 'ALL' : me.tower)) === v ? 'selected' : ''}>${l}</option>`).join('');
+    view.innerHTML = `
+      <h1>${n ? 'Edit notice' : 'New notice'}</h1>
+      <div class="card">
+        <label for="nTower">For</label><select id="nTower">${opts}</select>
+        <label for="nTitle">Title</label><input id="nTitle" maxlength="80" placeholder="e.g. Water supply stopped on Sunday" value="${esc(n ? n.title : '')}">
+        <label for="nText">Message</label><textarea id="nText" maxlength="1500" style="min-height:140px">${esc(n ? n.text : '')}</textarea>
+        <label class="check"><input type="checkbox" id="nWa"> 📲 Also send on WhatsApp to the tower group</label>
+        <div class="hint" id="nWaHint"></div>
+        <button class="btn" id="nSave">${n ? 'Save changes' : 'Post notice'}</button>
+        <div class="err" id="err"></div>
+      </div>
+      <button class="btn secondary" id="nBack">Cancel</button>`;
+    const hint = () => { $('#nWaHint').textContent = me.mode === 'mock'
+      ? 'MOCK: the WhatsApp copy goes only to the test group.'
+      : ({ ALL: 'Goes to both tower groups.', T1: 'Goes to the Tower 1 group.', T2: 'Goes to the Tower 2 group.' }[$('#nTower').value]); };
+    hint(); $('#nTower').onchange = hint;
+    $('#nBack').onclick = () => show('admin');
+    $('#nSave').onclick = async () => {
+      const b = $('#nSave'); $('#err').textContent = '';
+      const data = { tower: $('#nTower').value, title: $('#nTitle').value, text: $('#nText').value, whatsapp: $('#nWa').checked };
+      if (n) { data.row = n.row; data.oldTitle = n.title; }
+      if (data.whatsapp && !confirm('Also send this notice on WhatsApp now?')) return;
+      b.disabled = true;
+      try {
+        const r = await api('adminSaveNotice', data);
+        toast((n ? 'Notice saved' : 'Notice posted') + (r.whatsapp ? ' + WhatsApp queued' : '') + ' ✅');
+        show('admin');
+      } catch (e) { $('#err').textContent = e.message; b.disabled = false; }
+    };
   }
 
   const noticeCard = n => `<div class="card"><div class="row"><b>${esc(n.title)}</b><span class="muted">${esc(n.date)}</span></div>

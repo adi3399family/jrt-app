@@ -100,3 +100,10 @@ body, #view { background: var(--bg); }
 table.ledger th, table.ledger th.d, table.ledger th.n, table.ledger th.s { color: #fff; }
 table.ledger thead th { color: #fff !important; }
 table.ledger .c { text-align: center; }
+.filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.filters .chip { border: 1px solid #d1d5db; background: #fff; cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; }
+.filters .chip.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+table.ledger.members tbody tr { cursor: pointer; }
+table.ledger.members td { vertical-align: middle; }
+label.check { display: flex; align-items: center; gap: 8px; font-weight: 500; margin: 10px 0 0; }
+label.check input { width: 20px; height: 20px; flex: none; }
