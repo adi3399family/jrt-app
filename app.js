@@ -178,7 +178,7 @@
     : s === 'pending' ? '<span class="chip warn">⏳ Pending</span>' : '<span class="chip">–</span>';
 
   async function renderHome() {
-    const [pay, notices] = await Promise.all([api('myPayments'), api('notices')]);
+    const [pay, notices, dues] = await Promise.all([api('myPayments'), api('notices'), api('myDues').catch(() => null)]);
     const last = pay.payments[0];
     view.innerHTML = `
       <h1>Welcome, ${esc(me.name || me.loginId)}</h1>
@@ -187,6 +187,7 @@
         <div style="margin-top:6px">${statusChip(pay.thisMonth)}</div></div>
         <div class="center"><div class="muted">Last payment</div><div class="amt">${last ? rupees(last.amount) : '–'}</div>
         <div class="muted">${last ? esc(last.date) : ''}</div></div></div></div>
+      ${duesCard(dues)}
       <h2>My payments</h2>
       ${payTable(pay.payments.slice(0, 12), '')}
       ${pay.payments.length > 12 ? '<button class="btn secondary" id="allPay" style="margin-top:-4px;margin-bottom:12px">See all payments</button>' : ''}
@@ -197,6 +198,17 @@
     if ($('#allPay')) $('#allPay').onclick = () => show('payments');
     renderInstall();
     renderPush();
+  }
+
+  // pending maintenance of the member's own flat (last month still unpaid + this month not paid yet)
+  function duesCard(d) {
+    if (!d || !d.known) return '';
+    if (!d.items.length) return '<div class="card row"><span>✅ No pending dues</span><span class="muted">Thank you!</span></div>';
+    return `<div class="card" style="border-left:4px solid var(--bad)">
+      <div class="row"><b>⚠️ Pending dues</b><span class="amt out">${rupees(d.total)}</span></div>
+      ${d.items.map(x => `<div class="row" style="margin-top:6px"><span>${esc(x.month)}${x.late ? ' <span class="chip bad">overdue</span>' : ''}</span>
+        <span>${rupees(x.amount)}</span></div>`).join('')}
+      <div class="muted" style="margin-top:8px">Already paid? It shows here once the bank statement is updated.</div></div>`;
   }
 
   // payments as a sheet-style table: Date | Month | Mode | Amount (newest first)
@@ -510,9 +522,10 @@
     disabled: '<span class="chip bad">Disabled</span>' }[s] || esc(s));
 
   async function renderAdmin() {
-    const sub = `<div class="seg">${[['members', '👥 Members'], ['notices', '📢 Notices']].map(([v, l]) =>
+    const sub = `<div class="seg">${[['members', '👥 Members'], ['dues', '💰 Dues'], ['notices', '📢 Notices']].map(([v, l]) =>
       `<button data-v="${v}" class="${v === adminView ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     if (adminView === 'notices') { view.dataset.tower = me.tower; return renderAdminNotices(sub); }   // notices: own colour
+    if (adminView === 'dues') return renderAdminDues(sub);
     const r = await api('adminMembers', { tower: expTower || me.tower });
     const c = r.counts;
     const filters = [['all', 'All', c.total], ['active', 'Active', c.active], ['not joined', 'Not joined', c.notJoined],
@@ -668,6 +681,36 @@
         };
       } catch (err) { out.innerHTML = `<div class="err">${esc(err.message)}</div>`; }
     };
+  }
+
+  // tower's flats with pending maintenance; reminder by WhatsApp (+ popup) per flat
+  async function renderAdminDues(sub) {
+    const r = await api('dues', { tower: expTower || me.tower });
+    const m = r.months, n0 = v => Math.round(v || 0).toLocaleString('en-IN');
+    view.innerHTML = `
+      <h1>Admin · Dues · ${towerName(r.tower)}</h1>${sub}${towerSeg(r.tower)}
+      <div class="card ledger-card"><div class="ledger-wrap"><table class="ledger summary">
+        <thead><tr><th>Pending</th><th class="c">Flats</th><th class="n">₹</th></tr></thead>
+        <tbody><tr><td>${esc(m.lastMonth)} <span class="chip bad">overdue</span></td><td class="c">${r.lastCount}</td><td class="n">${n0(r.lastTotal)}</td></tr>
+          <tr><td>${esc(m.thisMonth)} (not paid yet)</td><td class="c">${r.thisCount}</td><td class="n">${n0(r.thisTotal)}</td></tr></tbody>
+        <tfoot><tr><td>Total</td><td></td><td class="n">${n0(r.lastTotal + r.thisTotal)}</td></tr></tfoot>
+      </table></div></div>
+      ${r.list.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger">
+        <thead><tr><th class="d">Flat</th><th>Name</th><th class="c">${esc(m.lastMonth.slice(0, 3))}</th><th class="c">${esc(m.thisMonth.slice(0, 3))}</th><th class="n">Total</th><th></th></tr></thead>
+        <tbody>${r.list.map(x => `<tr><td class="d"><b>${esc(x.flat)}</b></td><td>${esc(x.name || '–')}</td>
+          <td class="c">${x.lastDue ? '❌' : ''}</td><td class="c">${x.thisDue ? '⏳' : ''}</td><td class="n">${n0(x.total)}</td>
+          <td class="c">${x.hasMobile ? `<button class="btn small secondary" data-remind="${esc(x.flat)}">🔔</button>` : '<span class="sub out">no mobile</span>'}</td></tr>`).join('')}</tbody>
+      </table></div><div class="hint" style="padding:6px 4px 0">❌ last month unpaid · ⏳ this month not paid yet · 🔔 send a WhatsApp reminder</div></div>`
+      : '<div class="card muted">✅ No pending dues in this tower.</div>'}`;
+    view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
+    view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('admin'); });
+    view.querySelectorAll('[data-remind]').forEach(b => b.onclick = async () => {
+      const f = b.dataset.remind;
+      if (!confirm('Send a WhatsApp maintenance reminder to flat ' + f + '?')) return;
+      b.disabled = true;
+      try { await api('duesRemind', { flat: f }); toast('Reminder queued for ' + f + ' ✅'); b.textContent = '✓'; }
+      catch (e) { toast(e.message); b.disabled = false; }
+    });
   }
 
   async function renderAdminNotices(sub) {
