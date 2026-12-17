@@ -600,14 +600,14 @@
       overdue: ['bad', '🔴 Upload overdue', 'Please upload a new statement now.'] }[st.level];
     const ago = d => d === 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
     view.innerHTML = `
-      <h1>Bank statement</h1>
+      <div class="row"><h1>Bank statement</h1><button class="btn small secondary" id="bRefresh">↻ Refresh</button></div>
       <div class="card">
         <div class="row"><div><div class="muted">Loaded up to</div>
           <div class="amt" style="font-size:1.25em">${st.last ? esc(st.last.date) : '–'}</div>
           ${st.last ? `<div class="muted">${ago(st.last.days)} · balance ${rupees(st.last.bal)}</div>` : ''}</div>
           <span class="chip ${st.waiting ? 'warn' : light[0]}">${st.waiting ? '⏳ Waiting' : light[1]}</span></div>
         <p style="margin:10px 0 0">${st.waiting
-          ? `Uploaded by <b>${esc(st.waiting.by)}</b> on ${esc(st.waiting.when)} – it is loaded at the next daily update. No need to upload again.`
+          ? `Uploaded by <b>${esc(st.waiting.by)}</b> on ${esc(st.waiting.when)} – it is being imported into the accounts (a few minutes; 6 am–11 pm, otherwise at the daily update). No need to upload again.`
           : esc(light[2])}</p>
       </div>
       <div class="card">
@@ -632,6 +632,7 @@
         <tbody>${st.uploads.map(u => `<tr><td class="d">${esc(u.when)}<div class="sub">${esc(u.byName || u.by)}</div></td>
           <td>${esc(u.from)} – ${esc(u.to)}</td><td class="c">${u.newRows}</td><td class="n">${rupees(u.credits)}</td></tr>`).join('')}</tbody>
       </table></div></div>` : '<div class="card muted">No uploads from the app yet.</div>'}`;
+    $('#bRefresh').onclick = () => show('bank');
     let file = null;
     const out = $('#bResult');
     const send = confirm => api('statementUpload', { file, confirm });
@@ -660,7 +661,7 @@
           try {
             const r = await send(true);
             if (r.problem) throw new Error(r.problem);
-            toast('Statement uploaded ✅');
+            toast('Statement uploaded ✅ Importing – you get a popup when done');
             show('bank');
           } catch (err) { out.insertAdjacentHTML('beforeend', `<div class="err" style="margin-top:6px">${esc(err.message)}</div>`);
                           $('#bSave').disabled = false; $('#bSave').textContent = '⬆️ Upload statement'; }
