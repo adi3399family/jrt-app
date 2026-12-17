@@ -1,5 +1,5 @@
 // Service worker: caches the app shell so the app installs and opens fast. Data always comes live from the API.
-const CACHE = 'jrt-shell-v15';
+const CACHE = 'jrt-shell-v16';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 self.addEventListener('install', e => {
@@ -15,7 +15,8 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then(r => {
+  // cache: 'no-cache' = always ask GitHub whether the file changed (GitHub lets phones keep files 10 min otherwise)
+  e.respondWith(fetch(e.request.url, { cache: 'no-cache' }).then(r => {
     const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r;
   }).catch(() => caches.match(e.request).then(r => r || caches.match('index.html'))));
 });
