@@ -239,7 +239,7 @@
 
   async function renderExpenses() {
     const [r, q] = await Promise.all([api('expenses', { tower: expTower }),
-      (me.canAddExpense ? api('expenseRequests') : Promise.resolve(null))]);
+      (me.canAddExpense ? api('expenseRequests', { tower: expTower || me.tower }) : Promise.resolve(null))]);
     const seg = towerSeg(r.tower);
     const admin = q && q.isAdmin;
     reqById = {};
