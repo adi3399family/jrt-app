@@ -51,7 +51,9 @@
         <p class="muted">New here, or forgot your password?</p>
         <button class="btn secondary" id="first">📲 Get a code on WhatsApp</button>
       </div>
-      <p class="muted center">Your flat code is T1 or T2, a dash, and your flat number - for example T1-101.</p>`;
+      <p class="muted center">Your flat code is T1 or T2, a dash, and your flat number - for example T1-101.</p>
+      <div id="installBox"></div>`;
+    renderInstall();
     $('#go').onclick = async () => {
       const b = $('#go'); b.disabled = true; $('#err').textContent = '';
       try {
@@ -172,8 +174,10 @@
         ${pay.payments.length > 12 ? '<button class="btn small secondary" id="allPay" style="margin-top:10px">See all payments</button>' : ''}
       </div>
       <h2>Latest notices</h2>
-      ${notices.length ? notices.slice(0, 3).map(noticeCard).join('') : '<div class="card muted">No notices.</div>'}`;
+      ${notices.length ? notices.slice(0, 3).map(noticeCard).join('') : '<div class="card muted">No notices.</div>'}
+      <div id="installBox"></div>`;
     if ($('#allPay')) $('#allPay').onclick = () => show('payments');
+    renderInstall();
   }
 
   async function renderPayments() {
@@ -396,6 +400,43 @@
   async function renderNotices() {
     const list = await api('notices');
     view.innerHTML = `<h1>Notices</h1>${list.length ? list.map(noticeCard).join('') : '<div class="card muted">No notices.</div>'}`;
+  }
+
+  // ---------------------------------------------------------------- install as an app
+  // Chrome/Edge (Android, PC): 'beforeinstallprompt' -> our own Install button. iPhone: Safari > Share > Add to Home Screen.
+  // Opened inside WhatsApp / a QR scanner / Lens (in-app browser): install is impossible there -> say so.
+  let installEvt = null;
+  const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; renderInstall(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; toast('JRT App installed ✅'); renderInstall(); });
+
+  function renderInstall() {
+    const box = $('#installBox');
+    if (!box) return;
+    if (standalone()) { box.innerHTML = ''; return; }
+    const ua = navigator.userAgent;
+    const ios = /iPhone|iPad|iPod/i.test(ua);
+    const inApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)|GSA\//i.test(ua);
+    let html;
+    if (installEvt) {
+      html = '<button class="btn" id="installBtn">📲 Install JRT App on this phone</button>';
+    } else if (ios) {
+      html = /CriOS|FxiOS|EdgiOS/i.test(ua)
+        ? '<p class="muted">To install: open this page in <b>Safari</b>, then tap <b>Share</b> → <b>Add to Home Screen</b>.</p>'
+        : '<p class="muted">To install: tap <b>Share</b> (□↑) → <b>Add to Home Screen</b> → <b>Add</b>.</p>';
+    } else if (inApp) {
+      html = '<p class="muted">To install the app: tap ⋮ (top right) → <b>Open in Chrome</b>, then use the Install button there.</p>';
+    } else {
+      html = '<p class="muted">To install: in Chrome tap ⋮ (top right) → <b>Install app</b> or <b>Add to Home screen</b>.</p>';
+    }
+    box.innerHTML = `<div class="card center">${html}</div>`;
+    const b = $('#installBtn');
+    if (b) b.onclick = async () => {
+      const ev = installEvt; installEvt = null;
+      ev.prompt();
+      try { await ev.userChoice; } catch (e) { /* ignore */ }
+      renderInstall();
+    };
   }
 
   // ---------------------------------------------------------------- start
