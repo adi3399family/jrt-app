@@ -481,7 +481,8 @@
 
   // ---------------------------------------------------------------- maintenance grid (this month)
   async function renderGrid() {
-    const r = await api('collections', { tower: expTower });
+    const [r, nt] = await Promise.all([api('collections', { tower: expTower }),
+      api('maintNotes', { tower: expTower || me.tower }).catch(() => null)]);
     const head = `<tr><th>Floor</th>${r.header.map(h => `<th>${esc(h)}</th>`).join('')}</tr>`;
     const body = r.floors.map(f => `<tr><th>${esc(f.floor)}</th>${f.cells.map(c => {
       if (c.state === 'none') return '<td class="g-none"></td>';
@@ -504,8 +505,63 @@
         </div>
         ${r.myFlat ? '<p class="hint">Your flat has an orange border.</p>' : ''}
       </div>
-      <p class="muted">Ticked when the payment shows in the bank statement (checked every morning).</p>`;
+      <p class="muted">Ticked when the payment shows in the bank statement (checked every morning).</p>
+      ${nt ? notesHtml(nt) : ''}`;
     view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('grid'); });
+    if (nt) bindNotes(nt);
+  }
+
+  // ---- notes on the Maintenance page: admins + the tower's Association members write; everyone of the tower reads
+  const noteItem = n => `<div class="item" data-note="${esc(n.id)}">
+      <div style="white-space:pre-wrap">${esc(n.text)}</div>
+      <div class="row" style="margin-top:4px"><span class="muted">${esc(n.byName || n.by)} · ${esc(n.date)} ${esc(n.time)}${n.edited ? ' · edited' : ''}${n.private ? ' · 🔒 admins & association only' : ''}</span>
+        ${n.canEdit ? `<span><button class="btn small secondary" data-nedit2="${esc(n.id)}">✏️</button>
+          <button class="btn small secondary" data-ndel2="${esc(n.id)}">🗑️</button></span>` : ''}</div></div>`;
+
+  function notesHtml(nt) {
+    return `<h2>📝 Notes · ${esc(nt.monthName)}</h2>
+      ${nt.canAdd ? `<div class="card" id="noteForm">
+        <textarea id="nText" rows="3" maxlength="1000" placeholder="Add a note for this month (e.g. 1-305 paid in cash to the treasurer)"></textarea>
+        <label class="check"><input type="checkbox" id="nPriv"> 🔒 Only admins & association can see it</label>
+        <div class="row" style="margin-top:8px"><span class="muted" id="nEditing"></span>
+          <span><button class="btn small secondary" id="nCancel" hidden>Cancel</button> <button class="btn small" id="nSave">Save note</button></span></div>
+      </div>` : ''}
+      ${nt.current.length ? `<div class="card list">${nt.current.map(noteItem).join('')}</div>`
+        : `<div class="card muted">No notes this month.</div>`}
+      ${nt.earlier.length ? `<details class="card"><summary><b>Earlier notes</b> (${nt.earlier.length})</summary>
+        <div class="list">${nt.earlier.map(n => noteItem(n).replace('<div style="white-space:pre-wrap">',
+          `<div class="muted">${esc(n.month)}</div><div style="white-space:pre-wrap">`)).join('')}</div></details>` : ''}`;
+  }
+
+  function bindNotes(nt) {
+    const byId = {};
+    nt.current.concat(nt.earlier).forEach(n => { byId[n.id] = n; });
+    let editing = null;
+    const reset = () => { editing = null; $('#nText').value = ''; $('#nPriv').checked = false; $('#nEditing').textContent = '';
+                          $('#nCancel').hidden = true; $('#nSave').textContent = 'Save note'; };
+    if ($('#nSave')) {
+      $('#nCancel').onclick = reset;
+      $('#nSave').onclick = async () => {
+        const b = $('#nSave'); b.disabled = true;
+        try {
+          await api('maintNoteSave', { tower: nt.tower, id: editing, text: $('#nText').value, private: $('#nPriv').checked });
+          toast(editing ? 'Note updated ✅' : 'Note saved ✅'); show('grid');
+        } catch (e) { toast(e.message); b.disabled = false; }
+      };
+    }
+    view.querySelectorAll('[data-nedit2]').forEach(b => b.onclick = () => {
+      const n = byId[b.dataset.nedit2];
+      if (!$('#nText')) return toast('Only admins and association members of this tower can edit here.');
+      editing = n.id; $('#nText').value = n.text; $('#nPriv').checked = n.private;
+      $('#nEditing').textContent = 'Editing a note'; $('#nCancel').hidden = false; $('#nSave').textContent = 'Update note';
+      $('#noteForm').scrollIntoView({ behavior: 'smooth' }); $('#nText').focus();
+    });
+    view.querySelectorAll('[data-ndel2]').forEach(b => b.onclick = async () => {
+      if (!confirm('Delete this note?')) return;
+      b.disabled = true;
+      try { await api('maintNoteDelete', { id: b.dataset.ndel2 }); toast('Note deleted'); show('grid'); }
+      catch (e) { toast(e.message); b.disabled = false; }
+    });
   }
 
   // ---------------------------------------------------------------- balance sheet (one month)
