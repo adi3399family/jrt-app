@@ -508,9 +508,10 @@
     disabled: '<span class="chip bad">Disabled</span>' }[s] || esc(s));
 
   async function renderAdmin() {
-    const sub = `<div class="seg">${[['members', '👥 Members'], ['notices', '📢 Notices']].map(([v, l]) =>
+    const sub = `<div class="seg">${[['members', '👥 Members'], ['notices', '📢 Notices'], ['bank', '🏦 Bank']].map(([v, l]) =>
       `<button data-v="${v}" class="${v === adminView ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     if (adminView === 'notices') { view.dataset.tower = me.tower; return renderAdminNotices(sub); }   // notices: own colour
+    if (adminView === 'bank') { view.dataset.tower = me.tower; return renderAdminBank(sub); }
     const r = await api('adminMembers', { tower: expTower || me.tower });
     const c = r.counts;
     const filters = [['all', 'All', c.total], ['active', 'Active', c.active], ['not joined', 'Not joined', c.notJoined],
@@ -586,6 +587,65 @@
       'Disable ' + m.login + '? They are logged out and cannot log in until enabled again.');
     if ($('#aSetPwd')) $('#aSetPwd').onclick = () => run($('#aSetPwd'), { op: 'password', password: $('#aPwd').value },
       'Password set ✅ - tell the member', 'Set this password for ' + m.login + '? Their current password stops working.');
+  }
+
+  // ---- bank statement upload: check first (nothing saved), then save to the Drive folder the daily update reads
+  async function renderAdminBank(sub) {
+    const st = await api('statementStatus');
+    view.innerHTML = `
+      <h1>Admin · Bank statement</h1>${sub}
+      <div class="card">
+        <div class="muted">Accounts are loaded up to</div>
+        <div class="amt" style="font-size:1.2em">${st.last ? esc(st.last.date) : '–'}</div>
+        ${st.last ? `<div class="muted">balance ${rupees(st.last.bal)}</div>` : ''}
+      </div>
+      <div class="card">
+        <p style="margin-top:0">Download the statement from the bank website as <b>XLS</b> (starting on or before the date above), then choose it here.</p>
+        <input type="file" id="bFile" accept=".xls,.txt,.tsv,application/vnd.ms-excel,text/plain">
+        <div id="bResult" style="margin-top:10px"></div>
+      </div>
+      <h2>Recent uploads</h2>
+      ${st.uploads.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger">
+        <thead><tr><th class="d">Uploaded</th><th>Period</th><th class="c">New</th><th class="n">Credits</th></tr></thead>
+        <tbody>${st.uploads.map(u => `<tr><td class="d">${esc(u.when)}<div class="sub">${esc(u.by)}</div></td>
+          <td>${esc(u.from)} – ${esc(u.to)}</td><td class="c">${u.newRows}</td><td class="n">${rupees(u.credits)}</td></tr>`).join('')}</tbody>
+      </table></div></div>` : '<div class="card muted">No uploads from the app yet.</div>'}`;
+    view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
+    let file = null;
+    const out = $('#bResult');
+    const send = confirm => api('statementUpload', { file, confirm });
+    $('#bFile').onchange = async e => {
+      const f = e.target.files[0];
+      out.innerHTML = '';
+      if (!f) return;
+      if (f.size > 3 * 1024 * 1024) { out.innerHTML = '<div class="err">The file is too large (max 3 MB).</div>'; return; }
+      out.innerHTML = '<div class="spinner">Checking the statement…</div>';
+      try {
+        file = await new Promise((resolve, reject) => {
+          const fr = new FileReader();
+          fr.onload = () => resolve({ name: f.name, data: String(fr.result).split(',')[1] || '' });
+          fr.onerror = () => reject(new Error('The file could not be read.'));
+          fr.readAsDataURL(f);
+        });
+        const p = await send(false);
+        const facts = `<div class="muted">${esc(p.from)} – ${esc(p.to)} · ${p.rows} transactions${p.account ? ' · a/c …' + esc(p.account) : ''}</div>`;
+        if (p.problem) { out.innerHTML = facts + `<div class="err" style="margin-top:6px">${esc(p.problem)}</div>`; return; }
+        out.innerHTML = facts + `<div class="card" style="margin:8px 0;background:var(--bg)">
+            <b>${p.newRows} new transaction${p.newRows === 1 ? '' : 's'}</b> from ${esc(p.newFrom)}<br>
+            Credits ${rupees(p.credits)} · Debits ${rupees(p.debits)}</div>
+          <button class="btn" id="bSave">⬆️ Upload statement</button>`;
+        $('#bSave').onclick = async () => {
+          $('#bSave').disabled = true; $('#bSave').textContent = 'Uploading…';
+          try {
+            const r = await send(true);
+            if (r.problem) throw new Error(r.problem);
+            toast('Statement uploaded ✅');
+            show('admin');
+          } catch (err) { out.insertAdjacentHTML('beforeend', `<div class="err" style="margin-top:6px">${esc(err.message)}</div>`);
+                          $('#bSave').disabled = false; $('#bSave').textContent = '⬆️ Upload statement'; }
+        };
+      } catch (err) { out.innerHTML = `<div class="err">${esc(err.message)}</div>`; }
+    };
   }
 
   async function renderAdminNotices(sub) {
