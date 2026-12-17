@@ -822,7 +822,7 @@
       const f = b.dataset.remind;
       if (!confirm('Send a WhatsApp maintenance reminder to flat ' + f + '?')) return;
       b.disabled = true;
-      try { await api('duesRemind', { flat: f }); toast('Reminder queued for ' + f + ' ✅'); b.textContent = '✓'; }
+      try { await api('duesRemind', { flat: f }); toast('Reminder queued for ' + f + ' ✅'); b.textContent = '🔔 Sent'; }
       catch (e) { toast(e.message); b.disabled = false; }
     });
   }
