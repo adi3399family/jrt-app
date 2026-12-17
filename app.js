@@ -606,10 +606,11 @@
     disabled: '<span class="chip bad">Disabled</span>' }[s] || esc(s));
 
   async function renderAdmin() {
-    const sub = `<div class="seg">${[['members', '👥 Members'], ['dues', '💰 Dues'], ['notices', '📢 Notices']].map(([v, l]) =>
+    const sub = `<div class="seg">${[['members', '👥 Members'], ['dues', '💰 Dues'], ['notices', '📢 Notices'], ['activity', '📜 Activity']].map(([v, l]) =>
       `<button data-v="${v}" class="${v === adminView ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     if (adminView === 'notices') { view.dataset.tower = me.tower; return renderAdminNotices(sub); }   // notices: own colour
     if (adminView === 'dues') return renderAdminDues(sub);
+    if (adminView === 'activity') { view.dataset.tower = me.tower; return renderActivity(sub); }
     const r = await api('adminMembers', { tower: expTower || me.tower });
     const c = r.counts;
     const filters = [['all', 'All', c.total], ['active', 'Active', c.active], ['not joined', 'Not joined', c.notJoined],
@@ -766,6 +767,34 @@
         };
       } catch (err) { out.innerHTML = `<div class="err">${esc(err.message)}</div>`; }
     };
+  }
+
+  // ---- activity log (Audit tab in plain words), read-only
+  let actType = '', actQ = '', actDays = 30;
+  const ACT_ICON = { login: '🔑', expense: '🧾', admin: '🛠️', notice: '📢', bank: '🏦', dues: '💰', note: '📝', other: '•' };
+  async function renderActivity(sub) {
+    const r = await api('activity', { type: actType, q: actQ, days: actDays });
+    const types = [['', 'All'], ['login', '🔑 Logins'], ['expense', '🧾 Expenses'], ['admin', '🛠️ Admin'], ['notice', '📢 Notices'],
+      ['bank', '🏦 Bank'], ['dues', '💰 Dues'], ['note', '📝 Notes']];
+    view.innerHTML = `
+      <h1>Admin · Activity</h1>${sub}
+      <div class="filters">${types.map(([v, l]) => `<button class="chip ${v === actType ? 'on' : ''}" data-at="${v}">${l}</button>`).join('')}</div>
+      <div class="row" style="gap:8px;margin-bottom:10px"><input id="aQ" placeholder="Flat, name or word (e.g. 1-305, Bulbs)" value="${esc(actQ)}">
+        <button class="btn small" id="aGo">Search</button></div>
+      ${r.entries.length ? `<div class="card ledger-card"><div class="ledger-wrap"><table class="ledger activity">
+        <thead><tr><th class="d">When</th><th>Who</th><th>What</th></tr></thead>
+        <tbody>${r.entries.map(x => `<tr><td class="d">${esc(x.date.slice(0, 6))}<div class="sub">${esc(x.time)}</div></td>
+          <td>${esc(x.name || x.who)}${x.name ? `<div class="sub">${esc(x.who)}</div>` : ''}</td>
+          <td>${ACT_ICON[x.kind] || '•'} ${esc(x.text)}</td></tr>`).join('')}</tbody>
+      </table></div><div class="hint" style="padding:6px 4px 0">Last ${r.days} days · newest first${r.more ? ' · showing the latest 300' : ''} · read-only</div></div>`
+      : `<div class="card muted">No activity in the last ${r.days} days${actType || actQ ? ' for this filter' : ''}.</div>`}
+      ${actDays < 3650 ? `<button class="btn secondary" id="aMore">Show ${actDays < 90 ? 'last 90 days' : actDays < 365 ? 'last year' : 'everything'}</button>` : ''}`;
+    view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
+    view.querySelectorAll('[data-at]').forEach(b => b.onclick = () => { actType = b.dataset.at; show('admin'); });
+    const go = () => { actQ = $('#aQ').value.trim(); show('admin'); };
+    $('#aGo').onclick = go;
+    $('#aQ').onkeydown = e => { if (e.key === 'Enter') go(); };
+    if ($('#aMore')) $('#aMore').onclick = () => { actDays = actDays < 90 ? 90 : actDays < 365 ? 365 : 3650; show('admin'); };
   }
 
   // tower's flats with pending maintenance; reminder by WhatsApp (+ popup) per flat
