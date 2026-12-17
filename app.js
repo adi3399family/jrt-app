@@ -139,11 +139,15 @@
     expTower = me.tower;
     setTheme(me.tower);
     $('#tabs [data-tab="admin"]').hidden = !me.isAdmin;
-    show('home');
+    const start = (location.hash || '').slice(1);           // opened from a popup: #notices / #expenses
+    show(['notices', 'expenses', 'payments', 'grid', 'balance', 'admin'].includes(start) && (start !== 'admin' || me.isAdmin) ? start : 'home');
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    pushRefresh();
   }
 
   document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => show(b.dataset.tab));
   $('#logoutBtn').onclick = async () => {
+    await pushOff();
     try { await api('logout'); } catch (e) { /* ignore */ }
     logoutLocal(); showLogin('Logged out.');
   };
@@ -186,9 +190,11 @@
       ${pay.payments.length > 12 ? '<button class="btn secondary" id="allPay" style="margin-top:-4px;margin-bottom:12px">See all payments</button>' : ''}
       <h2>Latest notices</h2>
       ${notices.length ? notices.slice(0, 3).map(noticeCard).join('') : '<div class="card muted">No notices.</div>'}
+      <div id="pushBox"></div>
       <div id="installBox"></div>`;
     if ($('#allPay')) $('#allPay').onclick = () => show('payments');
     renderInstall();
+    renderPush();
   }
 
   // payments as a sheet-style table: Date | Month | Mode | Amount (newest first)
@@ -688,6 +694,60 @@
       ev.prompt();
       try { await ev.userChoice; } catch (e) { /* ignore */ }
       renderInstall();
+    };
+  }
+
+  // ---------------------------------------------------------------- phone popups (Web Push)
+  // Android Chrome: works in the browser or installed app. iPhone: only in the installed app (iOS 16.4+).
+  const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !!window.JRT_PUSH_KEY;
+  function keyBytes(b64) {
+    const s = atob((b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(s, c => c.charCodeAt(0));
+  }
+  async function pushSub(create) {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub && create) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(window.JRT_PUSH_KEY) });
+    return sub;
+  }
+  // already allowed: re-register quietly at each start (the phone may have changed its address)
+  async function pushRefresh() {
+    if (!pushOk() || Notification.permission !== 'granted' || localStorage.getItem('jrt_push') === 'off') return;
+    try { const sub = await pushSub(true); if (sub) await api('pushSubscribe', { sub: sub.toJSON() }); } catch (e) { /* ignore */ }
+  }
+  async function pushOff() {
+    if (!pushOk()) return;
+    try {
+      const sub = await pushSub(false);
+      if (sub) { await api('pushUnsubscribe', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+    } catch (e) { /* ignore */ }
+  }
+  function renderPush() {
+    const box = $('#pushBox');
+    if (!box) return;
+    const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    if (!pushOk()) {
+      box.innerHTML = ios && !standalone() ? '<div class="card muted">🔔 To get notice popups on iPhone, install the app first (below), then open it from the home screen.</div>' : '';
+      return;
+    }
+    const p = Notification.permission, on = p === 'granted' && localStorage.getItem('jrt_push') !== 'off';
+    if (p === 'denied') { box.innerHTML = '<div class="card muted">🔕 Popups are blocked for this app. To allow: phone Settings → Apps → Chrome (or JRT) → Notifications.</div>'; return; }
+    box.innerHTML = on
+      ? '<div class="card row"><span>🔔 Popups are on for this phone</span><button class="btn secondary small" id="pushBtn">Turn off</button></div>'
+      : '<div class="card center"><p style="margin-top:0">Get a popup on this phone for new notices' + (me.isAdmin || me.canAddExpense ? ' and expense approvals' : '') + '.</p>' +
+        '<button class="btn" id="pushBtn">🔔 Turn on notifications</button></div>';
+    $('#pushBtn').onclick = async () => {
+      const b = $('#pushBtn'); b.disabled = true;
+      try {
+        if (on) { await pushOff(); localStorage.setItem('jrt_push', 'off'); toast('Popups turned off'); }
+        else {
+          if (await Notification.requestPermission() !== 'granted') throw new Error('Popups were not allowed.');
+          const sub = await pushSub(true);
+          await api('pushSubscribe', { sub: sub.toJSON() });
+          localStorage.removeItem('jrt_push'); toast('Popups turned on ✅');
+        }
+      } catch (e) { toast(e.message || 'Could not turn on popups'); }
+      renderPush();
     };
   }
 
