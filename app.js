@@ -234,13 +234,22 @@
       <h1>Expenses · ${towerName(r.tower)}</h1>${seg}
       ${me.canAddExpense ? '<button class="btn add-btn" id="addExp">➕ Add expense</button>' : ''}
       ${reqHtml}
-      ${r.pendingCount ? `<div class="card row"><div>Waiting for transfer</div><div class="amt">${r.pendingCount} · ${rupees(r.pendingAmount)}</div></div>` : ''}
-      <div class="card list">${r.expenses.length ? r.expenses.map(e => `
-        <div class="item"><div class="row"><div>${esc(e.description)}</div><div class="amt">${rupees(e.amount)}</div></div>
-        <div class="row"><div class="muted">${esc(e.date || 'no date')} · ${esc(e.paidBy)}</div>
-        ${e.transferred ? '<span class="chip ok">Transferred</span>' : '<span class="chip warn">Pending</span>'}</div>
-        ${e.note ? `<div class="muted">${esc(e.note)}</div>` : ''}</div>`).join('') : '<div class="muted">No expenses.</div>'}
-      </div>`;
+      ${r.expenses.length ? `<div class="card ledger-card">
+        <div class="row ledger-title"><b>All expenses</b><span class="muted">newest first</span></div>
+        <div class="ledger-wrap"><table class="ledger exp">
+          <thead><tr><th class="d">Date</th><th>Description</th><th>Paid by</th><th class="n">Amount</th><th class="s" title="Transferred">✓</th></tr></thead>
+          <tbody>${r.expenses.map(e => `<tr class="${e.transferred ? '' : 'pend'}">
+            <td class="d">${esc(/^\d{2} [A-Za-z]{3} \d{4}$/.test(e.date) ? e.date.slice(0, 6) : (e.date || '–'))}</td>
+            <td>${esc(e.description)}${e.note ? `<div class="sub">📝 ${esc(e.note)}</div>` : ''}</td>
+            <td class="who">${esc(e.paidBy)}</td>
+            <td class="n">${Math.round(e.amount).toLocaleString('en-IN')}</td>
+            <td class="s">${e.transferred ? '<span class="in">✓</span>' : '⏳'}</td></tr>`).join('')}
+          </tbody>
+          ${r.pendingCount ? `<tfoot><tr><td class="d"></td><td colspan="2">⏳ Waiting for transfer (${r.pendingCount})</td>
+            <td class="n">${Math.round(r.pendingAmount).toLocaleString('en-IN')}</td><td></td></tr></tfoot>` : ''}
+        </table></div>
+        <div class="hint" style="padding:6px 4px 0">✓ = money transferred · ⏳ = waiting for transfer</div>
+      </div>` : '<div class="card muted">No expenses.</div>'}`;
     view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('expenses'); });
     if ($('#addExp')) $('#addExp').onclick = () => showAddExpense(expTower || me.tower);
     bindRequestButtons(() => show('expenses'));
@@ -409,6 +418,12 @@
       <h1>Maintenance · ${towerName(r.tower)}</h1>${towerSeg(r.tower)}
       <div class="card">
         <div class="row"><b>${esc(r.month)}</b><span class="muted">${r.updated ? 'Updated ' + esc(r.updated) : ''}</span></div>
+        ${r.received && r.received.total !== null ? `<div class="received">
+          <div><div class="muted">Maintenance received</div><div class="big in">${rupees(r.received.total)}</div></div>
+          <div class="muted" style="text-align:right">${r.received.count !== null ? esc(r.received.count) + ' flats' : ''}
+            ${r.received.perFlat ? '× ' + rupees(r.received.perFlat) : ''}
+            ${r.received.perFlat && r.due ? `<br>Pending ${r.due} × ${rupees(r.received.perFlat)} = <b class="out">${rupees(r.due * r.received.perFlat)}</b>` : ''}</div>
+        </div>` : ''}
         <table class="grid">${head}${body}</table>
         <div class="row" style="margin-top:10px">
           <span><span class="chip ok">✓ Paid ${r.paid}</span> <span class="chip warn">Pending ${r.due}</span></span>
