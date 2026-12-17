@@ -608,7 +608,7 @@
     disabled: '<span class="chip bad">Disabled</span>' }[s] || esc(s));
 
   async function renderAdmin() {
-    const sub = `<div class="seg">${[['members', '👥 Members'], ['dues', '💰 Dues'], ['notices', '📢 Notices'], ['activity', '📜 Activity']].map(([v, l]) =>
+    const sub = `<div class="seg">${[['members', '👥 Members'], ['dues', '📋 Collections'], ['notices', '📢 Notices'], ['activity', '📜 Activity']].map(([v, l]) =>
       `<button data-v="${v}" class="${v === adminView ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     if (adminView === 'notices') { view.dataset.tower = me.tower; return renderAdminNotices(sub); }   // notices: own colour
     if (adminView === 'dues') return renderAdminDues(sub);
@@ -804,7 +804,7 @@
     const r = await api('dues', { tower: expTower || me.tower });
     const m = r.months, n0 = v => Math.round(v || 0).toLocaleString('en-IN');
     view.innerHTML = `
-      <h1>${tab === 'admin' ? 'Admin · ' : ''}Dues · ${towerName(r.tower)}</h1>${sub}${towerSeg(r.tower)}
+      <h1>${tab === 'admin' ? 'Admin · ' : ''}Collections · ${towerName(r.tower)}</h1><div class="sub">Flats with maintenance not yet paid</div>${sub}${towerSeg(r.tower)}
       <div class="card ledger-card"><div class="ledger-wrap"><table class="ledger summary">
         <thead><tr><th>Pending</th><th class="c">Flats</th><th class="n">₹</th></tr></thead>
         <tbody><tr><td>${esc(m.lastMonth)} <span class="chip bad">overdue</span></td><td class="c">${r.lastCount}</td><td class="n">${n0(r.lastTotal)}</td></tr>
