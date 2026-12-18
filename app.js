@@ -7,7 +7,10 @@
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const rupees = n => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
-  const token = () => localStorage.getItem('jrt_token') || '';
+  // storage names: the main app keeps its jrt_ names; a test copy (config.js JRT_INSTANCE, e.g. 'prodtest') gets
+  // its own, so both on the same site never share a login
+  const K = n => 'jrt_' + (window.JRT_INSTANCE ? window.JRT_INSTANCE + '_' : '') + n;
+  const token = () => localStorage.getItem(K('token')) || '';
 
   function toast(msg) {
     const t = $('#toast'); t.textContent = msg; t.hidden = false;
@@ -41,7 +44,7 @@
       <h1 class="center">Janaki Rama Towers</h1>
       <div class="card">
         <label for="lid">Flat code</label>
-        <input id="lid" placeholder="T1-101" autocapitalize="characters" autocomplete="username" value="${esc(localStorage.getItem('jrt_last') || '')}">
+        <input id="lid" placeholder="T1-101" autocapitalize="characters" autocomplete="username" value="${esc(localStorage.getItem(K('last')) || '')}">
         <label for="pwd">Password</label>
         <input id="pwd" type="password" autocomplete="current-password">
         <button class="btn" id="go">Log in</button>
@@ -114,12 +117,12 @@
   }
 
   function signedIn(r) {
-    localStorage.setItem('jrt_token', r.token);
-    localStorage.setItem('jrt_last', r.me.loginId);
+    localStorage.setItem(K('token'), r.token);
+    localStorage.setItem(K('last'), r.me.loginId);
     me = r.me; startApp();
   }
 
-  function logoutLocal() { localStorage.removeItem('jrt_token'); me = null; setTheme(''); }
+  function logoutLocal() { localStorage.removeItem(K('token')); me = null; setTheme(''); }
 
   // tower colours: T1 blue, T2 green. body = own tower (top bar, tabs, phone status bar); #view = tower shown
   const THEME_COLOR = { T1: '#2962a8', T2: '#34654f' };
@@ -135,7 +138,8 @@
     $('#topbar').hidden = false; $('#tabs').hidden = false;
     $('#whoName').textContent = me.name || me.loginId;
     $('#whoFlat').textContent = me.name ? me.loginId : '';
-    $('#modeBadge').hidden = me.mode !== 'mock';
+    $('#modeBadge').hidden = me.mode !== 'mock' && !window.JRT_INSTANCE;
+    if (window.JRT_INSTANCE) $('#modeBadge').textContent = me.mode === 'prod' ? 'PROD TEST' : String(window.JRT_INSTANCE).toUpperCase();
     expTower = me.tower;
     setTheme(me.tower);
     $('#tabs [data-tab="admin"]').hidden = !me.isAdmin;
@@ -1005,18 +1009,18 @@
   }
   // already allowed: re-register quietly at each start (the phone may have changed its address)
   async function pushRefresh() {
-    if (!pushOk() || Notification.permission !== 'granted' || localStorage.getItem('jrt_push') === 'off') return;
+    if (!pushOk() || Notification.permission !== 'granted' || localStorage.getItem(K('push')) === 'off') return;
     try {
       const sub = await pushSub(true);
-      if (sub) { await api('pushSubscribe', { sub: sub.toJSON() }); localStorage.setItem('jrt_push_ok', me.loginId); }
-    } catch (e) { localStorage.removeItem('jrt_push_ok'); pushErr = e.message || String(e); }
+      if (sub) { await api('pushSubscribe', { sub: sub.toJSON() }); localStorage.setItem(K('push_ok'), me.loginId); }
+    } catch (e) { localStorage.removeItem(K('push_ok')); pushErr = e.message || String(e); }
   }
   let pushErr = '';
   async function pushOff() {
     if (!pushOk()) return;
     try {
       const sub = await pushSub(false);
-      localStorage.removeItem('jrt_push_ok');
+      localStorage.removeItem(K('push_ok'));
       if (sub) { await api('pushUnsubscribe', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
     } catch (e) { /* ignore */ }
   }
@@ -1029,8 +1033,8 @@
       return;
     }
     // 'on' only after the server saved this phone (jrt_push_ok = the flat it was saved for)
-    const p = Notification.permission, on = p === 'granted' && localStorage.getItem('jrt_push') !== 'off' &&
-      localStorage.getItem('jrt_push_ok') === me.loginId;
+    const p = Notification.permission, on = p === 'granted' && localStorage.getItem(K('push')) !== 'off' &&
+      localStorage.getItem(K('push_ok')) === me.loginId;
     if (p === 'denied') { box.innerHTML = '<div class="card muted">🔕 Popups are blocked for this app. To allow: phone Settings → Apps → Chrome (or JRT) → Notifications.</div>'; return; }
     box.innerHTML = on
       ? '<div class="card row"><span>🔔 Popups are on for this phone</span><button class="btn secondary small" id="pushBtn">Turn off</button></div>'
@@ -1040,16 +1044,16 @@
     $('#pushBtn').onclick = async () => {
       const b = $('#pushBtn'); b.disabled = true;
       try {
-        if (on) { await pushOff(); localStorage.setItem('jrt_push', 'off'); toast('Popups turned off'); }
+        if (on) { await pushOff(); localStorage.setItem(K('push'), 'off'); toast('Popups turned off'); }
         else {
           if (await Notification.requestPermission() !== 'granted') throw new Error('Popups were not allowed.');
           const sub = await pushSub(true);
           if (!sub) throw new Error('the browser gave no push address');
           await api('pushSubscribe', { sub: sub.toJSON() });
-          localStorage.removeItem('jrt_push'); localStorage.setItem('jrt_push_ok', me.loginId); pushErr = '';
+          localStorage.removeItem(K('push')); localStorage.setItem(K('push_ok'), me.loginId); pushErr = '';
           toast('Popups turned on ✅');
         }
-      } catch (e) { pushErr = e.message || String(e); localStorage.removeItem('jrt_push_ok'); }
+      } catch (e) { pushErr = e.message || String(e); localStorage.removeItem(K('push_ok')); }
       renderPush();
     };
   }
