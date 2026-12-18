@@ -1159,9 +1159,12 @@
       `${p.multi ? '' : ' (one entry)'}. Please show this code to the security guard at the main gate.`;
   }
   // the pass as a picture (canvas -> PNG), shared with a short caption; falls back to plain text
-  const passIcon = new Image(); passIcon.src = 'icons/icon-192.png';      // loaded early: sharing must follow the tap quickly
+  // the building photo (icons/building.jpg round icon, icons/building_band.jpg header), loaded early: sharing must follow the tap
+  const passIcon = new Image(); passIcon.src = 'icons/building.jpg';
+  const passBand = new Image(); passBand.src = 'icons/building_band.jpg';
+  const imgOk = i => i.complete && i.naturalWidth > 0;
   function passImage(p) {
-    const W = 720, H = 1040, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const W = 720, H = 1150, Y = 110, c = document.createElement('canvas'); c.width = W; c.height = H;
     const x = c.getContext('2d');
     const css = getComputedStyle(document.body), navy = (css.getPropertyValue('--navy') || '#1f3864').trim();
     const font = (w, s) => w + ' ' + s + 'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -1171,24 +1174,29 @@
       x.arcTo(rx, ry + rh, rx, ry, r); x.arcTo(rx, ry, rx + rw, ry, r); x.closePath(); };
     // background: tower colour band on top, warm card below
     x.fillStyle = '#f6f1e7'; x.fillRect(0, 0, W, H);
-    x.fillStyle = navy; x.fillRect(0, 0, W, 190);
-    if (passIcon.complete && passIcon.naturalWidth) { x.save(); round(W / 2 - 50, 40, 100, 100, 22); x.clip(); x.drawImage(passIcon, W / 2 - 50, 40, 100, 100); x.restore(); }
-    centre('JANAKI RAMA TOWERS', 178, '700', 22, 'rgba(255,255,255,.9)');
-    centre((me.name || me.loginId) + ' has invited you', 270, '700', 38, '#1f2937');
-    centre(p.visitor ? 'For ' + p.visitor + (p.purpose ? ' · ' + p.purpose : '') : '', 318, '500', 26, '#4b5563');
-    centre('Show this code to the security guard at the main gate', 380, '500', 24, '#6b7280');
+    // header: the building photo under a tower-colour veil, round photo icon, name
+    x.fillStyle = navy; x.fillRect(0, 0, W, 300);
+    if (imgOk(passBand)) { x.drawImage(passBand, 0, 0, W, 300); x.globalAlpha = .62; x.fillStyle = navy; x.fillRect(0, 0, W, 300); x.globalAlpha = 1; }
+    x.beginPath(); x.arc(W / 2, 125, 92, 0, 2 * Math.PI); x.fillStyle = '#fff'; x.fill();
+    if (imgOk(passIcon)) { x.save(); x.beginPath(); x.arc(W / 2, 125, 84, 0, 2 * Math.PI); x.clip(); x.drawImage(passIcon, W / 2 - 84, 41, 168, 168); x.restore(); }
+    x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 6;
+    centre('JANAKI RAMA TOWERS', 268, '800', 30, '#fff');
+    x.shadowColor = 'transparent'; x.shadowBlur = 0;
+    centre((me.name || me.loginId) + ' has invited you', 270 + Y, '700', 38, '#1f2937');
+    centre(p.visitor ? 'For ' + p.visitor + (p.purpose ? ' · ' + p.purpose : '') : '', 318 + Y, '500', 26, '#4b5563');
+    centre('Show this code to the security guard at the main gate', 380 + Y, '500', 24, '#6b7280');
     // the code
-    round(110, 420, W - 220, 150, 26); x.fillStyle = navy; x.fill();
+    round(110, 420 + Y, W - 220, 150, 26); x.fillStyle = navy; x.fill();
     x.font = font('800', 96); x.fillStyle = '#fff'; x.textAlign = 'center';
     const code = String(p.code), gap = 14; let cw = 0; for (const ch of code) cw += x.measureText(ch).width + gap; cw -= gap;
-    let cx = W / 2 - cw / 2; x.textAlign = 'left'; for (const ch of code) { x.fillText(ch, cx, 530); cx += x.measureText(ch).width + gap; }
+    let cx = W / 2 - cw / 2; x.textAlign = 'left'; for (const ch of code) { x.fillText(ch, cx, 530 + Y); cx += x.measureText(ch).width + gap; }
     // validity + place
-    centre('Valid ' + (p.to && p.to !== p.from ? p.from + '  to  ' + p.to : p.from), 650, '700', 32, '#1f2937');
-    centre(p.multi ? 'Any number of entries' : 'One entry', 696, '500', 26, '#4b5563');
-    x.strokeStyle = '#d6cdbb'; x.lineWidth = 2; x.beginPath(); x.moveTo(110, 750); x.lineTo(W - 110, 750); x.stroke();
-    centre('Janaki Rama Towers', 812, '700', 34, navy);
+    centre('Valid ' + (p.to && p.to !== p.from ? p.from + '  to  ' + p.to : p.from), 650 + Y, '700', 32, '#1f2937');
+    centre(p.multi ? 'Any number of entries' : 'One entry', 696 + Y, '500', 26, '#4b5563');
+    x.strokeStyle = '#d6cdbb'; x.lineWidth = 2; x.beginPath(); x.moveTo(110, 750 + Y); x.lineTo(W - 110, 750 + Y); x.stroke();
+    centre('Janaki Rama Towers', 812 + Y, '700', 34, navy);
     const t = String(p.flat || '').split('-');
-    centre('Flat ' + p.flat + (t[0] ? '  ·  Tower ' + t[0] : ''), 860, '600', 28, '#374151');
+    centre('Flat ' + p.flat + (t[0] ? '  ·  Tower ' + t[0] : ''), 860 + Y, '600', 28, '#374151');
     centre('Pass by JRT App', H - 50, '600', 20, '#9ca3af');
     return new Promise(res => c.toBlob(res, 'image/png'));
   }
