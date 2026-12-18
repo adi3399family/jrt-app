@@ -1283,7 +1283,7 @@
   // walk-in visitor / delivery: which flat -> names, call buttons, preference -> outcome
   function guardFlat(kind) {
     const del = kind === 'delivery';
-    const companies = ['Swiggy', 'Zomato', 'Amazon', 'Flipkart', 'Zepto', 'Blinkit', 'BigBasket', 'Courier', 'Milk / paper', 'Other'];
+    const companies = ['Swiggy', 'Zomato', 'Amazon', 'Flipkart', 'Zepto', 'Blinkit', 'BigBasket', 'UrbanClap', 'Courier', 'Milk / paper', 'Other'];
     view.innerHTML = `<h1>${del ? '🛵 Delivery' : '🚶 Visitor without code'}</h1>
       <div class="card">
         ${del ? `<label>Company</label><div class="filters" id="co">${companies.map(c => `<button class="chip" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>`
