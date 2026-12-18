@@ -1328,7 +1328,7 @@
         $('#res').querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
           b.disabled = true;
           try {
-            if (del) await api('gateDelivery', { guard: guardName(), flat: f.flat, company, action: b.dataset.act, called });
+            if (del) await api('gateDelivery', { guard: guardName(), flat: f.flat, company, result: b.dataset.act, called });
             else await api('gateWalkin', { guard: guardName(), flat: f.flat, name: $('#nm').value, outcome: b.dataset.act, called });
             toast('Saved ✅ - the flat is told'); guardHome();
           } catch (e) { toast(e.message); b.disabled = false; }
