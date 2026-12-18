@@ -759,7 +759,7 @@
           ${st.last ? `<div class="muted">${ago(st.last.days)} · balance ${rupees(st.last.bal)}</div>` : ''}</div>
           <span class="chip ${st.waiting ? 'warn' : light[0]}">${st.waiting ? '⏳ Waiting' : light[1]}</span></div>
         <p style="margin:10px 0 0">${st.waiting
-          ? `Uploaded by <b>${esc(st.waiting.by)}</b> on ${esc(st.waiting.when)} – it is being imported into the accounts (a few minutes; 6 am–11 pm, otherwise at the daily update). No need to upload again.`
+          ? `Uploaded by <b>${esc(st.waiting.by)}</b> on ${esc(st.waiting.when)} – ${st.autoImport ? 'it is being imported into the accounts (a few minutes; 6 am–11 pm, otherwise at the daily update)' : 'it will be loaded into the accounts at the next daily update (morning / evening)'}. No need to upload again.`
           : esc(light[2])}</p>
       </div>
       <div class="card">
@@ -813,7 +813,7 @@
           try {
             const r = await send(true);
             if (r.problem) throw new Error(r.problem);
-            toast('Statement uploaded ✅ Importing – you get a popup when done');
+            toast(r.autoImport === false ? 'Statement uploaded ✅ It is loaded at the next daily update' : 'Statement uploaded ✅ Importing – you get a popup when done');
             show('bank');
           } catch (err) { out.insertAdjacentHTML('beforeend', `<div class="err" style="margin-top:6px">${esc(err.message)}</div>`);
                           $('#bSave').disabled = false; $('#bSave').textContent = '⬆️ Upload statement'; }
