@@ -1,6 +1,6 @@
 {
-  "name": "JRT (PRODTEST)",
-  "short_name": "JRT PRODTEST",
+  "name": "JRT (TEST)",
+  "short_name": "JRT TEST",
   "description": "Maintenance payments, expenses and notices for Janaki Rama Towers",
   "start_url": "./",
   "scope": "./",
