@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const view = $('#view');
-  let me = null, fundView = 'ganesh', tab = 'home', expTower = null, reqById = {}, balMonth = '', adminView = 'members', memberFilter = 'all';
+  let me = null, fundView = 'temple', tab = 'home', expTower = null, reqById = {}, balMonth = '', adminView = 'members', memberFilter = 'all';
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const rupees = n => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -172,7 +172,7 @@
       if (t === 'dues') await renderAdminDues('');
       if (t === 'bank') await renderBank();
       if (t === 'notices') await renderNotices();
-      if (t === 'temple') await renderTemple();
+      if (t === 'temple') { if (tab !== 'temple' || !view.querySelector('[data-f]')) {} await renderTemple(); }
     } catch (e) {
       if (!token()) return showLogin(e.message);
       view.innerHTML = `<div class="card"><div class="err">${esc(e.message)}</div><button class="btn" id="retry">Try again</button></div>`;
@@ -488,7 +488,7 @@
   // ---------------------------------------------------------------- temple funds (read-only for all; add: see server)
   async function renderTemple() {
     const r = await api('fund', { fund: fundView });
-    const seg = `<div class="seg">${[['ganesh', '🐘 Ganesh Fund'], ['temple', '🛕 Saibaba Temple']].map(([v, l]) =>
+    const seg = `<div class="seg">${[['temple', '🛕 Saibaba Temple'], ['ganesh', '🐘 Ganesh Fund']].map(([v, l]) =>
       `<button data-f="${v}" class="${v === fundView ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     view.innerHTML = `
