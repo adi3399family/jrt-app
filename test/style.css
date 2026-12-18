@@ -114,3 +114,20 @@ label.check input { width: 20px; height: 20px; flex: none; }
 #tabs button { position: relative; }
 #tabs .badge { position: absolute; top: 4px; left: 50%; margin-left: 6px; min-width: 18px; height: 18px; padding: 0 5px;
   border-radius: 9px; background: var(--bad); color: #fff; font-size: 11px; line-height: 18px; font-weight: 700; box-sizing: border-box; }
+
+/* bottom tabs: scroll sideways when there are many */
+#tabs { overflow-x: auto; scrollbar-width: none; }
+#tabs::-webkit-scrollbar { display: none; }
+#tabs button { flex: 1 0 auto; min-width: 62px; padding-left: 4px; padding-right: 4px; }
+/* gate */
+.seg.wrap { flex-wrap: wrap; }
+.seg.wrap button { flex: 1 1 30%; font-size: 14px; }
+.gate-big { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin: 14px 0; }
+.gate-big button { background: var(--navy); color: #fff; border: 0; border-radius: 14px; padding: 16px 6px; font: inherit; font-size: 15px; cursor: pointer; }
+.gate-big button span { display: block; font-size: 34px; margin-bottom: 4px; }
+.gate-big button b { display: block; }
+.gate-res { margin-top: 12px; padding: 12px; border-radius: 10px; font-weight: 600; }
+.gate-res.ok { background: var(--okbg); color: var(--ok); } .gate-res.bad { background: var(--badbg); color: var(--bad); }
+.gate-res.warn { background: var(--warnbg); color: var(--warn); } .gate-res.call { background: var(--tint); color: var(--navy); }
+.gate-res .muted { font-weight: 400; }
+a.btn { text-decoration: none; text-align: center; }

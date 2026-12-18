@@ -135,6 +135,7 @@
 
   // ---------------------------------------------------------------- main app
   function startApp() {
+    if (me.isSecurity) return startGuard();                 // gate phone: guard screens only
     $('#topbar').hidden = false; $('#tabs').hidden = false;
     $('#whoName').textContent = me.name || me.loginId;
     $('#whoFlat').textContent = me.name ? me.loginId : '';
@@ -147,8 +148,9 @@
     $('#tabs [data-tab="bank"]').hidden = !me.canUploadStatement;
     // tenant login (T1-110-T): no Balance sheet, Expenses or Temple (the server refuses them too)
     ['balance', 'expenses', 'temple'].forEach(t => { $('#tabs [data-tab="' + t + '"]').hidden = !!me.isTenant; });
+    $('#tabs [data-tab="gate"]').hidden = !me.gate;          // only once the server has the gate pass (me.gate)
     const start = (location.hash || '').slice(1);           // opened from a popup: #notices / #expenses
-    show(['notices', 'expenses', 'payments', 'grid', 'balance', 'admin', 'bank'].includes(start) && (start !== 'admin' || me.isAdmin) && (start !== 'bank' || me.canUploadStatement)
+    show([...(me.gate ? ['gate'] : []), 'notices', 'expenses', 'payments', 'grid', 'balance', 'admin', 'bank'].includes(start) && (start !== 'admin' || me.isAdmin) && (start !== 'bank' || me.canUploadStatement)
          && !(me.isTenant && ['expenses', 'balance'].includes(start)) ? start : 'home');
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     pushRefresh();
@@ -162,10 +164,11 @@
   };
 
   async function show(t) {
+    if (me && me.isSecurity) return startGuard();           // the gate login never sees member pages
     if (t === 'temple' && tab !== 'temple') fundView = 'temple';   // Temple page opens on Saibaba Temple
     tab = t;
     const PAGE_TITLES = { home: '🏠 Home', payments: '💳 My Payments', grid: '✅ Maintenance', balance: '📒 Balance Sheet',
-      expenses: '🧾 Expenses', notices: '📢 Notices', temple: '🛕 Temple', bank: '🏦 Bank', dues: '💰 Dues', admin: '🛠️ Admin' };
+      expenses: '🧾 Expenses', notices: '📢 Notices', temple: '🛕 Temple', gate: '🚪 Gate', bank: '🏦 Bank', dues: '💰 Dues', admin: '🛠️ Admin' };
     $('#pageTitle').textContent = PAGE_TITLES[t] ? '· ' + PAGE_TITLES[t] : '';
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
     view.innerHTML = '<div class="spinner">Loading…</div>';
@@ -181,6 +184,7 @@
       if (t === 'bank') await renderBank();
       if (t === 'notices') await renderNotices();
       if (t === 'temple') await renderTemple();
+      if (t === 'gate') await renderGate();
     } catch (e) {
       if (!token()) return showLogin(e.message);
       view.innerHTML = `<div class="card"><div class="err">${esc(e.message)}</div><button class="btn" id="retry">Try again</button></div>`;
@@ -665,11 +669,12 @@
     disabled: '<span class="chip bad">Disabled</span>' }[s] || esc(s));
 
   async function renderAdmin() {
-    const sub = `<div class="seg">${[['members', '👥 Members'], ['dues', '💰 Dues'], ['notices', '📢 Notices'], ['activity', '📜 Activity']].map(([v, l]) =>
+    const sub = `<div class="seg">${[['members', '👥 Members'], ['dues', '💰 Dues'], ['notices', '📢 Notices'], ...(me.gate ? [['gate', '🚪 Gate']] : []), ['activity', '📜 Activity']].map(([v, l]) =>
       `<button data-v="${v}" class="${v === adminView ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     if (adminView === 'notices') { view.dataset.tower = me.tower; return renderAdminNotices(sub); }   // notices: own colour
     if (adminView === 'dues') return renderAdminDues(sub);
     if (adminView === 'activity') { view.dataset.tower = me.tower; return renderActivity(sub); }
+    if (adminView === 'gate') { view.dataset.tower = me.tower; return renderGateLog(sub); }
     const r = await api('adminMembers', { tower: expTower || me.tower });
     const c = r.counts;
     const filters = [['all', 'All', c.total], ['active', 'Active', c.active], ['not joined', 'Not joined', c.notJoined],
@@ -683,11 +688,11 @@
       <div class="card ledger-card"><div class="ledger-wrap"><table class="ledger members">
         <thead><tr><th class="d">Flat</th><th>Name</th><th class="c">Login</th><th class="c">Role</th></tr></thead>
         <tbody>${shown.map(m => `<tr data-login="${esc(m.login)}" data-q="${esc((m.login + ' ' + m.name).toLowerCase())}">
-          <td class="d"><b>${esc(m.flat)}</b>${m.isTenant ? '<div class="sub">tenant</div>' : ''}</td>
+          <td class="d"><b>${esc(m.isSecurity ? '🚪' : m.flat)}</b>${m.isTenant ? '<div class="sub">tenant</div>' : ''}${m.isSecurity ? '<div class="sub">gate</div>' : ''}</td>
           <td>${esc(m.name || '–')}${m.hasMobile ? '' : '<div class="sub out">no mobile in Setup</div>'}</td>
           <td class="c">${stateChip(m.state)}</td>
-          <td class="c">${m.isTenant ? '🔑' : ''}${m.admin ? '🛠️' : ''}${m.team ? '🧾' : ''}${m.association ? '🏛️' : ''}${m.bank ? '🏦' : ''}${m.temple ? '🛕' : ''}</td></tr>`).join('')}</tbody>
-      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 🧾 team (adds expenses) · 🏛️ association (approves expenses) · 🏦 bank (uploads statement) · 🛕 temple (adds temple entries) · 🔑 tenant (login T1-101-T: no balance sheet, expenses or temple)</div></div>`;
+          <td class="c">${m.isSecurity ? '👮' : ''}${m.isTenant ? '🔑' : ''}${m.admin ? '🛠️' : ''}${m.team ? '🧾' : ''}${m.association ? '🏛️' : ''}${m.bank ? '🏦' : ''}${m.temple ? '🛕' : ''}</td></tr>`).join('')}</tbody>
+      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 🧾 team (adds expenses) · 🏛️ association (approves expenses) · 🏦 bank (uploads statement) · 🛕 temple (adds temple entries) · 🔑 tenant (login T1-101-T: no balance sheet, expenses or temple) · 👮 gate phone (login SECURITY)</div></div>`;
     view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
     view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('admin'); });
     view.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { memberFilter = b.dataset.f; show('admin'); });
@@ -710,7 +715,9 @@
         <div class="muted">${m.hasMobile ? 'WhatsApp ******' + esc(m.mobileEnd) : '⚠️ No mobile number in the Setup tab - cannot get WhatsApp codes'}</div>
         <div class="muted">${m.lastLogin ? 'Last login ' + esc(m.lastLogin) : 'Never logged in'}</div>
       </div>
-      ${m.isTenant ? `<div class="card"><b>Role</b><div class="muted">🔑 Tenant - fixed access: own flat's payments and dues,
+      ${m.isSecurity ? `<div class="card"><b>Role</b><div class="muted">👮 Gate phone - fixed access: gate passes, visitors, deliveries
+        and parcels only. Log in once on the gate phone with SECURITY (code goes to the Setup "security" mobile); it stays logged in
+        for 6 months. Guard names come from the Setup row "security" (Owner column, separated by /).</div></div>` : m.isTenant ? `<div class="card"><b>Role</b><div class="muted">🔑 Tenant - fixed access: own flat's payments and dues,
         Maintenance and Notices. No Balance sheet, Expenses or Temple; no other roles.<br>To remove the tenant, delete the
         Setup row (or disable the login below).</div></div>` : `<div class="card">
         <b>Role</b>
@@ -1091,6 +1098,250 @@
       } catch (e) { pushErr = e.message || String(e); localStorage.removeItem(K('push_ok')); }
       renderPush();
     };
+  }
+
+  // ---------------------------------------------------------------- gate pass
+  const GATE_KIND = { visitor: '🎫', walkin: '🚶', delivery: '🛵' };
+  const GATE_ACT = { entry: 'Entered', denied: 'Not allowed', noanswer: 'No answer - not let in', sent: 'Sent up', kept: 'Kept at gate', };
+  function gateLine(r, flatToo) {
+    const who = r.kind === 'delivery' ? (r.company || 'Delivery') : (r.name || 'Visitor');
+    let act = GATE_ACT[r.action] || r.action;
+    if (r.kind === 'delivery' && r.action === 'kept' && r.exit) act = 'Collected ' + r.exit;
+    else if (r.action === 'entry' && r.exit) act += ' · left ' + r.exit;
+    return `<b>${GATE_KIND[r.kind] || ''} ${esc(who)}</b>${flatToo ? ' → ' + esc(r.flat) + (r.flatName ? ' <span class="muted">' + esc(r.flatName) + '</span>' : '') : ''}
+      <div class="muted">${esc(r.day ? r.day + ' ' : '')}${esc(r.time)} · ${esc(act)}${r.kind === 'visitor' ? ' (pass)' : ''}${r.called ? ' · 📞 called' : ''} · ${esc(r.guard)}</div>`;
+  }
+  const passChip = s => ({ active: '<span class="chip ok">Valid</span>', upcoming: '<span class="chip warn">Upcoming</span>', used: '<span class="chip">Used</span>',
+    expired: '<span class="chip">Expired</span>', cancelled: '<span class="chip bad">Cancelled</span>' }[s] || '');
+
+  // residents (owners + tenants): passes, delivery preference, parcels, log
+  async function renderGate() {
+    const r = await api('gateMine');
+    const pref = r.pref;
+    view.innerHTML = `
+      <h1>Gate · Flat ${esc(r.flat)}</h1>
+      ${r.parcels.length ? `<h2>📦 Parcels at the gate (${r.parcels.length})</h2><div class="card list">${r.parcels.map(p => `
+        <div class="item row"><div>${gateLine(p)}</div><button class="btn small" data-col="${esc(p.id)}">Collected</button></div>`).join('')}</div>` : ''}
+      <div class="card"><b>🎫 Invite a visitor</b>
+        <div class="muted">Share a 6-digit code - the guard lets them in without calling you.</div>
+        <button class="btn" id="newPass">➕ New gate pass</button></div>
+      <h2>🛵 Deliveries</h2>
+      <div class="card">
+        ${pref.expecting ? `<div class="row"><span>✅ Expecting${pref.expecting.what ? ' ' + esc(pref.expecting.what) : ' a delivery'} until <b>${esc(pref.expecting.until)}</b> - the guard sends it up without calling</span>
+            <button class="btn secondary small" id="expOff">Stop</button></div>`
+          : `<div class="muted">Expecting a delivery now? The guard sends it up without calling you.</div>
+            <div class="actions">${[[60, '1 hour'], [120, '2 hours'], [240, '4 hours']].map(([m, l]) => `<button class="btn small" data-exp="${m}">Expecting · ${l}</button>`).join('')}</div>`}
+        <label>Other deliveries</label>
+        <div class="seg wrap">${Object.entries(r.prefs).map(([k, l]) => `<button data-pref="${esc(k)}" class="${k === pref.delivery ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>
+      </div>
+      <h2>My gate passes</h2>
+      ${r.passes.length ? `<div class="card list">${r.passes.map(p => `<div class="item">
+        <div class="row"><b>${esc(p.visitor)}</b>${passChip(p.status)}</div>
+        <div class="muted">${esc(p.purpose ? p.purpose + ' · ' : '')}${esc(p.from)}${p.to !== p.from ? ' – ' + esc(p.to) : ''}${p.multi ? ' · any number of entries' : ' · one entry'}${p.uses ? ' · used ' + p.uses + '×' : ''}</div>
+        ${p.code ? `<div class="row" style="margin-top:6px"><span class="big" style="letter-spacing:3px">${esc(p.code)}</span>
+          <span class="actions" style="margin:0"><button class="btn small" data-share="${esc(p.id)}">Share</button><button class="btn secondary small" data-cancel="${esc(p.id)}">Cancel</button></span></div>` : ''}
+        </div>`).join('')}</div>` : '<div class="card muted">No passes yet.</div>'}
+      <h2>Gate log · last 30 days</h2>
+      ${r.log.length ? `<div class="card list">${r.log.map(x => `<div class="item">${gateLine(x)}</div>`).join('')}</div>` : '<div class="card muted">Nothing yet.</div>'}`;
+    const run = async (b, fn, msg) => { b.disabled = true; try { await fn(); if (msg) toast(msg); show('gate'); } catch (e) { toast(e.message); b.disabled = false; } };
+    $('#newPass').onclick = () => showNewPass();
+    view.querySelectorAll('[data-col]').forEach(b => b.onclick = () => run(b, () => api('gateCollected', { id: b.dataset.col }), 'Marked collected ✅'));
+    view.querySelectorAll('[data-exp]').forEach(b => b.onclick = () => run(b, () => api('gateExpect', { minutes: Number(b.dataset.exp) }), 'The gate knows ✅'));
+    if ($('#expOff')) $('#expOff').onclick = () => run($('#expOff'), () => api('gateExpect', { minutes: 0 }));
+    view.querySelectorAll('[data-pref]').forEach(b => b.onclick = () => run(b, () => api('gatePref', { delivery: b.dataset.pref }), 'Saved ✅'));
+    view.querySelectorAll('[data-cancel]').forEach(b => b.onclick = () => { if (confirm('Cancel this gate pass?')) run(b, () => api('gatePassCancel', { id: b.dataset.cancel }), 'Pass cancelled'); });
+    const byId = {}; r.passes.forEach(p => { byId[p.id] = p; });
+    view.querySelectorAll('[data-share]').forEach(b => b.onclick = () => sharePass(Object.assign({ flat: r.flat }, byId[b.dataset.share])));
+  }
+
+  function passText(p) {
+    return `Hi ${p.visitor}, your gate pass for Janaki Rama Towers (flat ${p.flat}):\n\n*${p.code}*\n\nValid ${p.from}${p.to !== p.from ? ' to ' + p.to : ''}` +
+      `${p.multi ? '' : ' (one entry)'}. Please show this code to the security guard at the main gate.`;
+  }
+  function sharePass(p) {
+    const text = passText(p);
+    if (navigator.share) navigator.share({ text }).catch(() => {});
+    else window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+  }
+
+  function showNewPass() {
+    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
+    view.innerHTML = `
+      <h1>New gate pass</h1>
+      <div class="card">
+        <label for="pV">Visitor's name</label><input id="pV" placeholder="Ravi Kumar" autocapitalize="words">
+        <label for="pP">Purpose</label>
+        <select id="pP">${['Guest', 'Family', 'Cab / driver', 'Repair / service', 'Maid / cook', 'Other'].map(x => `<option>${x}</option>`).join('')}</select>
+        <label for="pD">Date</label><input id="pD" type="date" value="${today}" min="${today}">
+        <label for="pN">Valid for</label>
+        <select id="pN">${[1, 2, 3, 4, 5, 6, 7].map(n => `<option value="${n}">${n === 1 ? '1 day (one entry)' : n + ' days (any number of entries)'}</option>`).join('')}</select>
+        <button class="btn" id="pGo">Create pass</button>
+        <div class="err" id="err"></div>
+      </div>
+      <button class="btn secondary" id="back">Back</button>`;
+    $('#back').onclick = () => show('gate');
+    $('#pGo').onclick = async () => {
+      const b = $('#pGo'); b.disabled = true; $('#err').textContent = '';
+      try {
+        const p = await api('gatePassCreate', { visitor: $('#pV').value, purpose: $('#pP').value, date: $('#pD').value, days: Number($('#pN').value) });
+        view.innerHTML = `
+          <h1>Gate pass ready ✅</h1>
+          <div class="card center"><div class="muted">${esc(p.visitor)} · ${esc(p.from)}${p.to !== p.from ? ' – ' + esc(p.to) : ''}</div>
+            <div class="big" style="font-size:40px;letter-spacing:6px;margin:10px 0">${esc(p.code)}</div>
+            <div class="muted">Send this code to your visitor. The guard checks it at the gate and lets them in.</div>
+            <button class="btn" id="share">📤 Share on WhatsApp</button></div>
+          <button class="btn secondary" id="done">Done</button>`;
+        $('#share').onclick = () => sharePass(p);
+        $('#done').onclick = () => show('gate');
+      } catch (e) { $('#err').textContent = e.message; b.disabled = false; }
+    };
+  }
+
+  // gate phone (login SECURITY): guard on duty + big buttons for the three cases
+  let board = null;
+  const guardName = () => { const g = localStorage.getItem(K('guard')) || ''; return me && me.guards.includes(g) ? g : ''; };
+  function startGuard() {
+    $('#topbar').hidden = false; $('#tabs').hidden = true;
+    $('#modeBadge').hidden = me.mode !== 'mock' && !window.JRT_INSTANCE;
+    $('#pageTitle').textContent = '· 🚪 Main gate';
+    setTheme('');
+    guardHome();
+  }
+  function setGuardTop() { $('#whoName').textContent = guardName() || 'Main gate'; $('#whoFlat').textContent = guardName() ? 'on duty' : ''; }
+  function guardPick() {
+    setGuardTop();
+    view.innerHTML = `<h1>Who is on duty?</h1>
+      ${me.guards.length ? `<div class="card">${me.guards.map(g => `<button class="btn" data-g="${esc(g)}">👮 ${esc(g)}</button>`).join('')}</div>`
+        : '<div class="card err">No guard names yet. Ask the admin to add them in the Setup tab (row "security", names separated by /).</div>'}`;
+    view.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { localStorage.setItem(K('guard'), b.dataset.g); guardHome(); });
+  }
+  async function guardHome() {
+    if (!guardName()) return guardPick();
+    setGuardTop();
+    view.innerHTML = '<div class="spinner">Loading…</div>';
+    try { board = await api('gateBoard'); me.guards = board.guards; } catch (e) {
+      if (!token()) return showLogin(e.message);
+      view.innerHTML = `<div class="card"><div class="err">${esc(e.message)}</div><button class="btn" id="retry">Try again</button></div>`;
+      $('#retry').onclick = guardHome; return;
+    }
+    if (!guardName()) return guardPick();
+    const b = board;
+    view.innerHTML = `
+      <div class="row"><h1 style="margin:0">👮 ${esc(guardName())}</h1><button class="link" id="chg" style="color:var(--navy)">Change guard</button></div>
+      <div class="gate-big">
+        <button id="gCode"><span>🎫</span>Visitor <b>with code</b></button>
+        <button id="gWalk"><span>🚶</span>Visitor <b>no code</b></button>
+        <button id="gDel"><span>🛵</span><b>Delivery</b></button>
+      </div>
+      ${b.expected.length ? `<h2>✅ Expecting a delivery (send up)</h2><div class="card list">${b.expected.map(x => `<div class="item row">
+        <div><b>${esc(x.flat)}</b> <span class="muted">${esc(x.flatName)}</span>${x.what ? '<div class="muted">' + esc(x.what) + '</div>' : ''}</div><span class="muted">till ${esc(x.until)}</span></div>`).join('')}</div>` : ''}
+      ${b.inside.length ? `<h2>🏠 Visitors inside (${b.inside.length})</h2><div class="card list">${b.inside.map(x => `<div class="item row">
+        <div>${gateLine(x, true)}</div><button class="btn secondary small" data-exit="${esc(x.id)}">Left</button></div>`).join('')}</div>` : ''}
+      ${b.parcels.length ? `<h2>📦 Parcels at the gate (${b.parcels.length})</h2><div class="card list">${b.parcels.map(x => `<div class="item row">
+        <div>${gateLine(x, true)}</div><button class="btn secondary small" data-col="${esc(x.id)}">Handed over</button></div>`).join('')}</div>` : ''}
+      <h2>Today</h2>
+      ${b.today.length ? `<div class="card list">${b.today.map(x => `<div class="item">${gateLine(x, true)}</div>`).join('')}</div>` : '<div class="card muted">No entries yet today.</div>'}
+      <button class="btn secondary" id="gRef">🔄 Refresh</button>`;
+    $('#chg').onclick = () => { localStorage.removeItem(K('guard')); guardPick(); };
+    $('#gRef').onclick = guardHome;
+    $('#gCode').onclick = guardCode;
+    $('#gWalk').onclick = () => guardFlat('walkin');
+    $('#gDel').onclick = () => guardFlat('delivery');
+    const run = async (btn, action, data, msg) => { btn.disabled = true; try { await api(action, Object.assign({ guard: guardName() }, data)); toast(msg); guardHome(); } catch (e) { toast(e.message); btn.disabled = false; } };
+    view.querySelectorAll('[data-exit]').forEach(x => x.onclick = () => run(x, 'gateExit', { id: x.dataset.exit }, 'Marked as left'));
+    view.querySelectorAll('[data-col]').forEach(x => x.onclick = () => run(x, 'gateCollected', { id: x.dataset.col }, 'Handed over ✅'));
+  }
+
+  function guardCode() {
+    view.innerHTML = `<h1>🎫 Visitor with code</h1>
+      <div class="card"><label for="c">6-digit code from the visitor</label>
+        <input id="c" inputmode="numeric" maxlength="6" style="font-size:28px;letter-spacing:6px;text-align:center" autofocus>
+        <button class="btn" id="chk">Check</button><div id="res"></div></div>
+      <button class="btn secondary" id="back">Back</button>`;
+    $('#back').onclick = guardHome;
+    $('#c').onkeydown = e => { if (e.key === 'Enter') $('#chk').click(); };
+    $('#chk').onclick = async () => {
+      const btn = $('#chk'); btn.disabled = true;
+      try {
+        const r = await api('gateCheck', { code: $('#c').value });
+        const p = r.pass;
+        const info = p ? `<div style="margin-top:6px"><b>${esc(p.visitor)}</b> → flat <b>${esc(p.flat)}</b> <span class="muted">${esc(p.flatName || '')}</span></div>
+          <div class="muted">${esc(p.purpose || '')}${p.purpose ? ' · ' : ''}${esc(p.from)}${p.to !== p.from ? ' – ' + esc(p.to) : ''}${p.multi ? ' · multi-entry' : ''}</div>` : '';
+        $('#res').innerHTML = r.valid
+          ? `<div class="gate-res ok">✅ Valid pass${info}<button class="btn ok" id="letIn">Let in</button></div>`
+          : `<div class="gate-res bad">⛔ ${esc(r.reason)}${info}<div class="muted" style="margin-top:6px">Use "Visitor no code" to call the flat.</div></div>`;
+        if (r.valid) $('#letIn').onclick = async () => {
+          $('#letIn').disabled = true;
+          try { await api('gateEntry', { passId: p.id, guard: guardName() }); toast('Entry recorded ✅ - the flat is told'); guardHome(); }
+          catch (e) { toast(e.message); $('#letIn').disabled = false; }
+        };
+      } catch (e) { $('#res').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+      btn.disabled = false;
+    };
+  }
+
+  // walk-in visitor / delivery: which flat -> names, call buttons, preference -> outcome
+  function guardFlat(kind) {
+    const del = kind === 'delivery';
+    const companies = ['Swiggy', 'Zomato', 'Amazon', 'Flipkart', 'Zepto', 'Blinkit', 'BigBasket', 'Courier', 'Milk / paper', 'Other'];
+    view.innerHTML = `<h1>${del ? '🛵 Delivery' : '🚶 Visitor without code'}</h1>
+      <div class="card">
+        ${del ? `<label>Company</label><div class="filters" id="co">${companies.map(c => `<button class="chip" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>`
+              : `<label for="nm">Visitor's name</label><input id="nm" autocapitalize="words">`}
+        <label for="fl">Flat</label><input id="fl" placeholder="1-305" autocapitalize="characters">
+        <button class="btn" id="find">Find flat</button><div class="err" id="err"></div>
+      </div><div id="res"></div>
+      <button class="btn secondary" id="back">Back</button>`;
+    let company = '';
+    $('#back').onclick = guardHome;
+    view.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
+      company = b.dataset.c === 'Other' ? (prompt('Company name') || 'Other') : b.dataset.c;
+      view.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === b));
+    });
+    $('#fl').onkeydown = e => { if (e.key === 'Enter') $('#find').click(); };
+    $('#find').onclick = async () => {
+      $('#err').textContent = '';
+      if (del && !company) { $('#err').textContent = 'Choose the company.'; return; }
+      if (!del && !$('#nm').value.trim()) { $('#err').textContent = "Enter the visitor's name."; return; }
+      const btn = $('#find'); btn.disabled = true;
+      try {
+        const f = await api('gateFlat', { flat: $('#fl').value });
+        let called = false;
+        const pref = f.pref;
+        const advice = del ? (pref.expecting ? `<div class="gate-res ok">✅ Expecting${pref.expecting.what ? ' ' + esc(pref.expecting.what) : ' a delivery'} till ${esc(pref.expecting.until)} - <b>send up</b></div>`
+          : `<div class="gate-res ${pref.delivery === 'allow' ? 'ok' : pref.delivery === 'gate' ? 'warn' : 'call'}">Resident says: <b>${esc(pref.label)}</b></div>`)
+          : '<div class="gate-res call">📞 Call the flat and ask</div>';
+        const rec = del ? (pref.expecting || pref.delivery === 'allow' ? 'sent' : pref.delivery === 'gate' ? 'kept' : '') : '';
+        $('#res').innerHTML = `<div class="card">
+          <div><b>${esc(f.flat)}</b> · ${esc(f.name)}</div>${advice}
+          <div class="actions">${f.contacts.length ? f.contacts.map(c => `<a class="btn small secondary" data-call href="tel:${esc(c.tel)}">📞 ${esc(c.label)} · ${esc(c.name)}</a>`).join('')
+            : '<span class="muted">No phone number in Setup</span>'}</div>
+          <div class="actions" style="margin-top:14px">${del
+            ? [['sent', 'ok', '🛵 Sent up'], ['kept', '', '📦 Keep at gate'], ['denied', 'bad', '⛔ Sent back']].map(([a, c, l]) =>
+                `<button class="btn small ${c}" data-act="${a}" style="${a === rec ? 'outline:3px solid #f59e0b' : ''}">${l}</button>`).join('')
+            : [['allowed', 'ok', '✅ Let in'], ['denied', 'bad', '⛔ Not allowed'], ['noanswer', '', '📵 No answer']].map(([a, c, l]) =>
+                `<button class="btn small ${c}" data-act="${a}">${l}</button>`).join('')}</div></div>`;
+        $('#res').querySelectorAll('[data-call]').forEach(a => a.addEventListener('click', () => { called = true; }));
+        $('#res').querySelectorAll('[data-act]').forEach(b => b.onclick = async () => {
+          b.disabled = true;
+          try {
+            if (del) await api('gateDelivery', { guard: guardName(), flat: f.flat, company, action: b.dataset.act, called });
+            else await api('gateWalkin', { guard: guardName(), flat: f.flat, name: $('#nm').value, outcome: b.dataset.act, called });
+            toast('Saved ✅ - the flat is told'); guardHome();
+          } catch (e) { toast(e.message); b.disabled = false; }
+        });
+      } catch (e) { $('#err').textContent = e.message; }
+      btn.disabled = false;
+    };
+  }
+
+  // Admin > Gate: full log
+  async function renderGateLog(sub) {
+    const r = await api('gateLog', { days: 7 });
+    view.innerHTML = `<h1>Admin · Gate log</h1>${sub}
+      <p class="muted">Last ${r.days} days, both towers (${r.rows.length} entries).</p>
+      ${r.rows.length ? `<div class="card list">${r.rows.map(x => `<div class="item">${gateLine(x, true)}</div>`).join('')}</div>` : '<div class="card muted">Nothing yet.</div>'}`;
+    view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
   }
 
   // ---------------------------------------------------------------- start
