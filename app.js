@@ -54,7 +54,7 @@
         <p class="muted">New here, or forgot your password?</p>
         <button class="btn secondary" id="first">📲 Get a code on WhatsApp</button>
       </div>
-      <p class="muted center">Your flat code is T1 or T2, a dash, and your flat number - for example T1-101.</p>
+      <p class="muted center">Your flat code is T1 or T2, a dash, and your flat number - for example T1-101.<br>Tenants: add -T, for example T1-101-T.</p>
       <div id="installBox"></div>`;
     renderInstall();
     $('#go').onclick = async () => {
@@ -145,8 +145,11 @@
     $('#tabs [data-tab="admin"]').hidden = !me.isAdmin;
     $('#tabs [data-tab="dues"]').hidden = !(me.canApproveExpense && !me.isAdmin);   // Association: own tower (admins: Admin > Dues)
     $('#tabs [data-tab="bank"]').hidden = !me.canUploadStatement;
+    // tenant login (T1-110-T): no Balance sheet, Expenses or Temple (the server refuses them too)
+    ['balance', 'expenses', 'temple'].forEach(t => { $('#tabs [data-tab="' + t + '"]').hidden = !!me.isTenant; });
     const start = (location.hash || '').slice(1);           // opened from a popup: #notices / #expenses
-    show(['notices', 'expenses', 'payments', 'grid', 'balance', 'admin', 'bank'].includes(start) && (start !== 'admin' || me.isAdmin) && (start !== 'bank' || me.canUploadStatement) ? start : 'home');
+    show(['notices', 'expenses', 'payments', 'grid', 'balance', 'admin', 'bank'].includes(start) && (start !== 'admin' || me.isAdmin) && (start !== 'bank' || me.canUploadStatement)
+         && !(me.isTenant && ['expenses', 'balance'].includes(start)) ? start : 'home');
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     pushRefresh();
   }
@@ -680,11 +683,11 @@
       <div class="card ledger-card"><div class="ledger-wrap"><table class="ledger members">
         <thead><tr><th class="d">Flat</th><th>Name</th><th class="c">Login</th><th class="c">Role</th></tr></thead>
         <tbody>${shown.map(m => `<tr data-login="${esc(m.login)}" data-q="${esc((m.login + ' ' + m.name).toLowerCase())}">
-          <td class="d"><b>${esc(m.flat)}</b></td>
+          <td class="d"><b>${esc(m.flat)}</b>${m.isTenant ? '<div class="sub">tenant</div>' : ''}</td>
           <td>${esc(m.name || '–')}${m.hasMobile ? '' : '<div class="sub out">no mobile in Setup</div>'}</td>
           <td class="c">${stateChip(m.state)}</td>
-          <td class="c">${m.admin ? '🛠️' : ''}${m.team ? '🧾' : ''}${m.association ? '🏛️' : ''}${m.bank ? '🏦' : ''}${m.temple ? '🛕' : ''}</td></tr>`).join('')}</tbody>
-      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 🧾 team (adds expenses) · 🏛️ association (approves expenses) · 🏦 bank (uploads statement) · 🛕 temple (adds temple entries)</div></div>`;
+          <td class="c">${m.isTenant ? '🔑' : ''}${m.admin ? '🛠️' : ''}${m.team ? '🧾' : ''}${m.association ? '🏛️' : ''}${m.bank ? '🏦' : ''}${m.temple ? '🛕' : ''}</td></tr>`).join('')}</tbody>
+      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 🧾 team (adds expenses) · 🏛️ association (approves expenses) · 🏦 bank (uploads statement) · 🛕 temple (adds temple entries) · 🔑 tenant (login T1-101-T: no balance sheet, expenses or temple)</div></div>`;
     view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
     view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('admin'); });
     view.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { memberFilter = b.dataset.f; show('admin'); });
@@ -707,7 +710,9 @@
         <div class="muted">${m.hasMobile ? 'WhatsApp ******' + esc(m.mobileEnd) : '⚠️ No mobile number in the Setup tab - cannot get WhatsApp codes'}</div>
         <div class="muted">${m.lastLogin ? 'Last login ' + esc(m.lastLogin) : 'Never logged in'}</div>
       </div>
-      <div class="card">
+      ${m.isTenant ? `<div class="card"><b>Role</b><div class="muted">🔑 Tenant - fixed access: own flat's payments and dues,
+        Maintenance and Notices. No Balance sheet, Expenses or Temple; no other roles.<br>To remove the tenant, delete the
+        Setup row (or disable the login below).</div></div>` : `<div class="card">
         <b>Role</b>
         <label class="check"><input type="checkbox" id="gTeam" ${m.team ? 'checked' : ''}> 🧾 Team - can add expenses (admin approves)</label>
         <label class="check"><input type="checkbox" id="gAssoc" ${m.association ? 'checked' : ''}> 🏛️ Association - can approve / reject expenses of their tower</label>
@@ -716,7 +721,7 @@
         <label class="check"><input type="checkbox" id="gAdmin" ${m.admin ? 'checked' : ''} ${canAdminToggle ? '' : 'disabled'}> 🛠️ Admin - approvals, members, notices, both towers</label>
         ${m.fixedAdmin ? '<div class="hint">Permanent admin (set in the app settings).</div>' : ''}
         <button class="btn small" id="gSave" style="margin-top:10px">Save role</button>
-      </div>
+      </div>`}
       <div class="card">
         <b>Login</b>
         <div class="actions">
@@ -738,7 +743,7 @@
       try { await api('adminMember', Object.assign({ loginId: m.login }, data)); toast(okMsg); show('admin'); }
       catch (e) { $('#err').textContent = e.message; b.disabled = false; }
     };
-    $('#gSave').onclick = () => run($('#gSave'), { op: 'groups', team: $('#gTeam').checked, bank: $('#gBank').checked, association: $('#gAssoc').checked, temple: $('#gTemple').checked, admin: $('#gAdmin').checked }, 'Role saved ✅');
+    if ($('#gSave')) $('#gSave').onclick = () => run($('#gSave'), { op: 'groups', team: $('#gTeam').checked, bank: $('#gBank').checked, association: $('#gAssoc').checked, temple: $('#gTemple').checked, admin: $('#gAdmin').checked }, 'Role saved ✅');
     if ($('#aUnlock')) $('#aUnlock').onclick = () => run($('#aUnlock'), { op: 'unlock' }, 'Unlocked ✅');
     if ($('#aEnable')) $('#aEnable').onclick = () => run($('#aEnable'), { op: 'enable' }, 'Login enabled ✅');
     if ($('#aDisable')) $('#aDisable').onclick = () => run($('#aDisable'), { op: 'disable' }, 'Login disabled',
