@@ -3,7 +3,7 @@
   'use strict';
   const $ = s => document.querySelector(s);
   const view = $('#view');
-  let me = null, tab = 'home', expTower = null, reqById = {}, balMonth = '', adminView = 'members', memberFilter = 'all';
+  let me = null, fundView = 'ganesh', tab = 'home', expTower = null, reqById = {}, balMonth = '', adminView = 'members', memberFilter = 'all';
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const rupees = n => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -157,7 +157,7 @@
   async function show(t) {
     tab = t;
     const PAGE_TITLES = { home: '🏠 Home', payments: '💳 My Payments', grid: '✅ Maintenance', balance: '📒 Balance Sheet',
-      expenses: '🧾 Expenses', notices: '📢 Notices', bank: '🏦 Bank', dues: '📋 Collections', admin: '🛠️ Admin' };
+      expenses: '🧾 Expenses', notices: '📢 Notices', temple: '🛕 Temple', bank: '🏦 Bank', dues: '📋 Collections', admin: '🛠️ Admin' };
     $('#pageTitle').textContent = PAGE_TITLES[t] ? '· ' + PAGE_TITLES[t] : '';
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
     view.innerHTML = '<div class="spinner">Loading…</div>';
@@ -172,6 +172,7 @@
       if (t === 'dues') await renderAdminDues('');
       if (t === 'bank') await renderBank();
       if (t === 'notices') await renderNotices();
+      if (t === 'temple') await renderTemple();
     } catch (e) {
       if (!token()) return showLogin(e.message);
       view.innerHTML = `<div class="card"><div class="err">${esc(e.message)}</div><button class="btn" id="retry">Try again</button></div>`;
@@ -484,6 +485,51 @@
     };
   }
 
+  // ---------------------------------------------------------------- temple funds (read-only for all; add: see server)
+  async function renderTemple() {
+    const r = await api('fund', { fund: fundView });
+    const seg = `<div class="seg">${[['ganesh', '🐘 Ganesh Fund'], ['temple', '🛕 Saibaba Temple']].map(([v, l]) =>
+      `<button data-f="${v}" class="${v === fundView ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    view.innerHTML = `
+      <h1>Temple · ${esc(r.title)}</h1>${seg}
+      <div class="card"><div class="muted">Available balance</div>
+        <div class="big ${r.balance < 0 ? 'out' : 'in'}">${rupees(r.balance)}</div></div>
+      ${r.canAdd ? `<div class="card"><button class="btn secondary" id="fShow">➕ Add entry</button>
+        <div id="fForm" hidden>
+          <label for="fDate">Date</label><input id="fDate" type="date" max="${today}" value="${today}">
+          <label for="fKind">Type</label>
+          <select id="fKind"><option value="debit">Debit – money spent</option><option value="credit">Credit – money received</option></select>
+          <label for="fDesc">Description</label><input id="fDesc" maxlength="200" placeholder="e.g. Pooja items">
+          <label for="fAmt">Amount (₹)</label><input id="fAmt" inputmode="decimal" placeholder="0">
+          ${r.hasNote ? '<label for="fNote">Note (optional)</label><input id="fNote" maxlength="300">' : ''}
+          <button class="btn" id="fSave">Add to ${esc(r.title)} sheet</button><div class="err" id="fErr"></div>
+        </div></div>` : ''}
+      <div class="card" style="padding:0;overflow-x:auto"><table class="ledger">
+        <thead><tr><th class="d">Date</th><th>Description</th><th class="n">Debit</th><th class="n">Credit</th><th class="n">Balance</th></tr></thead>
+        <tbody>${r.rows.length ? r.rows.map(x => `<tr${x.credit ? ' class="cr"' : ''}>
+          <td class="d">${esc(x.date)}</td><td>${esc(x.desc)}${x.note ? `<div class="sub">${esc(x.note)}</div>` : ''}</td>
+          <td class="n">${x.debit ? rupees(x.debit) : ''}</td><td class="n">${x.credit ? rupees(x.credit) : ''}</td>
+          <td class="n">${x.balance === null ? '' : rupees(x.balance)}</td></tr>`).join('')
+          : '<tr><td colspan="5" class="muted">No entries yet.</td></tr>'}</tbody></table></div>
+      <p class="hint">Newest first${r.total > r.rows.length ? ` · showing the latest ${r.rows.length} of ${r.total}` : ''}.</p>`;
+    view.querySelectorAll('.seg button').forEach(b => b.onclick = () => { fundView = b.dataset.f; show('temple'); });
+    if (!r.canAdd) return;
+    $('#fShow').onclick = () => { $('#fForm').hidden = false; $('#fShow').hidden = true; $('#fDesc').focus(); };
+    $('#fSave').onclick = async () => {
+      const b = $('#fSave'), amount = $('#fAmt').value.trim(), desc = $('#fDesc').value.trim();
+      $('#fErr').textContent = '';
+      if (!desc || !(Number(amount.replace(/,/g, '')) > 0)) return ($('#fErr').textContent = 'Please fill the description and amount.');
+      const kind = $('#fKind').value;
+      if (!confirm(`Add to ${r.title}?\n\n${kind === 'credit' ? 'Credit (received)' : 'Debit (spent)'}: ₹${amount}\n${desc}`)) return;
+      b.disabled = true; b.textContent = 'Saving…';
+      try {
+        await api('fundAdd', { fund: fundView, date: $('#fDate').value, kind, desc, amount, note: $('#fNote') ? $('#fNote').value : '' });
+        toast('Added ✅'); show('temple');
+      } catch (e) { $('#fErr').textContent = e.message; b.disabled = false; b.textContent = 'Add to ' + r.title + ' sheet'; }
+    };
+  }
+
   // ---------------------------------------------------------------- maintenance grid (this month)
   async function renderGrid() {
     const [r, nt] = await Promise.all([api('collections', { tower: expTower }),
@@ -632,8 +678,8 @@
           <td class="d"><b>${esc(m.flat)}</b></td>
           <td>${esc(m.name || '–')}${m.hasMobile ? '' : '<div class="sub out">no mobile in Setup</div>'}</td>
           <td class="c">${stateChip(m.state)}</td>
-          <td class="c">${m.admin ? '🛠️' : ''}${m.team ? '🧾' : ''}${m.association ? '🏛️' : ''}${m.bank ? '🏦' : ''}</td></tr>`).join('')}</tbody>
-      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 🧾 team (adds expenses) · 🏛️ association (approves expenses) · 🏦 bank (uploads statement)</div></div>`;
+          <td class="c">${m.admin ? '🛠️' : ''}${m.team ? '🧾' : ''}${m.association ? '🏛️' : ''}${m.bank ? '🏦' : ''}${m.temple ? '🛕' : ''}</td></tr>`).join('')}</tbody>
+      </table></div><div class="hint" style="padding:6px 4px 0">Tap a flat to manage it · 🛠️ admin · 🧾 team (adds expenses) · 🏛️ association (approves expenses) · 🏦 bank (uploads statement) · 🛕 temple (adds temple entries)</div></div>`;
     view.querySelectorAll('.seg button[data-v]').forEach(b => b.onclick = () => { adminView = b.dataset.v; show('admin'); });
     view.querySelectorAll('.seg button[data-t]').forEach(b => b.onclick = () => { expTower = b.dataset.t; show('admin'); });
     view.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { memberFilter = b.dataset.f; show('admin'); });
@@ -661,6 +707,7 @@
         <label class="check"><input type="checkbox" id="gTeam" ${m.team ? 'checked' : ''}> 🧾 Team - can add expenses (admin approves)</label>
         <label class="check"><input type="checkbox" id="gAssoc" ${m.association ? 'checked' : ''}> 🏛️ Association - can approve / reject expenses of their tower</label>
         <label class="check"><input type="checkbox" id="gBank" ${m.bank ? 'checked' : ''}> 🏦 Bank - can upload the bank statement</label>
+        <label class="check"><input type="checkbox" id="gTemple" ${m.temple ? 'checked' : ''}> 🛕 Temple - can add Saibaba Temple fund entries</label>
         <label class="check"><input type="checkbox" id="gAdmin" ${m.admin ? 'checked' : ''} ${canAdminToggle ? '' : 'disabled'}> 🛠️ Admin - approvals, members, notices, both towers</label>
         ${m.fixedAdmin ? '<div class="hint">Permanent admin (set in the app settings).</div>' : ''}
         <button class="btn small" id="gSave" style="margin-top:10px">Save role</button>
@@ -686,7 +733,7 @@
       try { await api('adminMember', Object.assign({ loginId: m.login }, data)); toast(okMsg); show('admin'); }
       catch (e) { $('#err').textContent = e.message; b.disabled = false; }
     };
-    $('#gSave').onclick = () => run($('#gSave'), { op: 'groups', team: $('#gTeam').checked, bank: $('#gBank').checked, association: $('#gAssoc').checked, admin: $('#gAdmin').checked }, 'Role saved ✅');
+    $('#gSave').onclick = () => run($('#gSave'), { op: 'groups', team: $('#gTeam').checked, bank: $('#gBank').checked, association: $('#gAssoc').checked, temple: $('#gTemple').checked, admin: $('#gAdmin').checked }, 'Role saved ✅');
     if ($('#aUnlock')) $('#aUnlock').onclick = () => run($('#aUnlock'), { op: 'unlock' }, 'Unlocked ✅');
     if ($('#aEnable')) $('#aEnable').onclick = () => run($('#aEnable'), { op: 'enable' }, 'Login enabled ✅');
     if ($('#aDisable')) $('#aDisable').onclick = () => run($('#aDisable'), { op: 'disable' }, 'Login disabled',
@@ -776,11 +823,11 @@
 
   // ---- activity log (Audit tab in plain words), read-only
   let actType = '', actQ = '', actDays = 30;
-  const ACT_ICON = { login: '🔑', expense: '🧾', admin: '🛠️', notice: '📢', bank: '🏦', dues: '💰', note: '📝', other: '•' };
+  const ACT_ICON = { login: '🔑', expense: '🧾', admin: '🛠️', notice: '📢', bank: '🏦', dues: '💰', note: '📝', fund: '🛕', other: '•' };
   async function renderActivity(sub) {
     const r = await api('activity', { type: actType, q: actQ, days: actDays });
     const types = [['', 'All'], ['login', '🔑 Logins'], ['expense', '🧾 Expenses'], ['admin', '🛠️ Admin'], ['notice', '📢 Notices'],
-      ['bank', '🏦 Bank'], ['dues', '💰 Dues'], ['note', '📝 Notes']];
+      ['bank', '🏦 Bank'], ['dues', '💰 Dues'], ['note', '📝 Notes'], ['fund', '🛕 Funds']];
     view.innerHTML = `
       <h1>Admin · Activity</h1>${sub}
       <div class="filters">${types.map(([v, l]) => `<button class="chip ${v === actType ? 'on' : ''}" data-at="${v}">${l}</button>`).join('')}</div>
