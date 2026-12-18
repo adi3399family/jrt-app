@@ -155,6 +155,7 @@
   };
 
   async function show(t) {
+    if (t === 'temple' && tab !== 'temple') fundView = 'temple';   // Temple page opens on Saibaba Temple
     tab = t;
     const PAGE_TITLES = { home: '🏠 Home', payments: '💳 My Payments', grid: '✅ Maintenance', balance: '📒 Balance Sheet',
       expenses: '🧾 Expenses', notices: '📢 Notices', temple: '🛕 Temple', bank: '🏦 Bank', dues: '📋 Collections', admin: '🛠️ Admin' };
@@ -172,7 +173,7 @@
       if (t === 'dues') await renderAdminDues('');
       if (t === 'bank') await renderBank();
       if (t === 'notices') await renderNotices();
-      if (t === 'temple') { if (tab !== 'temple' || !view.querySelector('[data-f]')) {} await renderTemple(); }
+      if (t === 'temple') await renderTemple();
     } catch (e) {
       if (!token()) return showLogin(e.message);
       view.innerHTML = `<div class="card"><div class="err">${esc(e.message)}</div><button class="btn" id="retry">Try again</button></div>`;
