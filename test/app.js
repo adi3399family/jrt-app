@@ -1158,8 +1158,50 @@
     return `Hi ${p.visitor}, your gate pass for Janaki Rama Towers (flat ${p.flat}):\n\n*${p.code}*\n\nValid ${p.from}${p.to !== p.from ? ' to ' + p.to : ''}` +
       `${p.multi ? '' : ' (one entry)'}. Please show this code to the security guard at the main gate.`;
   }
-  function sharePass(p) {
+  // the pass as a picture (canvas -> PNG), shared with a short caption; falls back to plain text
+  const passIcon = new Image(); passIcon.src = 'icons/icon-192.png';      // loaded early: sharing must follow the tap quickly
+  function passImage(p) {
+    const W = 720, H = 1040, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d');
+    const css = getComputedStyle(document.body), navy = (css.getPropertyValue('--navy') || '#1f3864').trim();
+    const font = (w, s) => w + ' ' + s + 'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+    const fit = (t, w, s, max) => { x.font = font(w, s); while (x.measureText(t).width > max && s > 14) { s -= 2; x.font = font(w, s); } };
+    const centre = (t, y, w, s, col) => { fit(t, w, s, W - 100); x.fillStyle = col; x.textAlign = 'center'; x.fillText(t, W / 2, y); };
+    const round = (rx, ry, rw, rh, r) => { x.beginPath(); x.moveTo(rx + r, ry); x.arcTo(rx + rw, ry, rx + rw, ry + rh, r); x.arcTo(rx + rw, ry + rh, rx, ry + rh, r);
+      x.arcTo(rx, ry + rh, rx, ry, r); x.arcTo(rx, ry, rx + rw, ry, r); x.closePath(); };
+    // background: tower colour band on top, warm card below
+    x.fillStyle = '#f6f1e7'; x.fillRect(0, 0, W, H);
+    x.fillStyle = navy; x.fillRect(0, 0, W, 190);
+    if (passIcon.complete && passIcon.naturalWidth) { x.save(); round(W / 2 - 50, 40, 100, 100, 22); x.clip(); x.drawImage(passIcon, W / 2 - 50, 40, 100, 100); x.restore(); }
+    centre('JANAKI RAMA TOWERS', 178, '700', 22, 'rgba(255,255,255,.9)');
+    centre((me.name || me.loginId) + ' has invited you', 270, '700', 38, '#1f2937');
+    centre(p.visitor ? 'For ' + p.visitor + (p.purpose ? ' · ' + p.purpose : '') : '', 318, '500', 26, '#4b5563');
+    centre('Show this code to the security guard at the main gate', 380, '500', 24, '#6b7280');
+    // the code
+    round(110, 420, W - 220, 150, 26); x.fillStyle = navy; x.fill();
+    x.font = font('800', 96); x.fillStyle = '#fff'; x.textAlign = 'center';
+    const code = String(p.code), gap = 14; let cw = 0; for (const ch of code) cw += x.measureText(ch).width + gap; cw -= gap;
+    let cx = W / 2 - cw / 2; x.textAlign = 'left'; for (const ch of code) { x.fillText(ch, cx, 530); cx += x.measureText(ch).width + gap; }
+    // validity + place
+    centre('Valid ' + (p.to && p.to !== p.from ? p.from + '  to  ' + p.to : p.from), 650, '700', 32, '#1f2937');
+    centre(p.multi ? 'Any number of entries' : 'One entry', 696, '500', 26, '#4b5563');
+    x.strokeStyle = '#d6cdbb'; x.lineWidth = 2; x.beginPath(); x.moveTo(110, 750); x.lineTo(W - 110, 750); x.stroke();
+    centre('Janaki Rama Towers', 812, '700', 34, navy);
+    const t = String(p.flat || '').split('-');
+    centre('Flat ' + p.flat + (t[0] ? '  ·  Tower ' + t[0] : ''), 860, '600', 28, '#374151');
+    centre('Pass by JRT App', H - 50, '600', 20, '#9ca3af');
+    return new Promise(res => c.toBlob(res, 'image/png'));
+  }
+  async function sharePass(p) {
     const text = passText(p);
+    try {
+      const blob = await passImage(p);
+      const file = new File([blob], 'JRT-gate-pass-' + p.code + '.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], text: `Gate pass for ${p.visitor}: code ${p.code}. Show it to the guard at the main gate.` });
+        return;
+      }
+    } catch (e) { if (e && e.name === 'AbortError') return; }          // closed the share sheet
     if (navigator.share) navigator.share({ text }).catch(() => {});
     else window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
   }
@@ -1189,9 +1231,11 @@
           <div class="card center"><div class="muted">${esc(p.visitor)} · ${esc(p.from)}${p.to !== p.from ? ' – ' + esc(p.to) : ''}</div>
             <div class="big" style="font-size:40px;letter-spacing:6px;margin:10px 0">${esc(p.code)}</div>
             <div class="muted">Send this code to your visitor. The guard checks it at the gate and lets them in.</div>
+            <img id="passPrev" alt="" style="width:100%;max-width:300px;border-radius:12px;margin-top:12px;box-shadow:0 2px 8px rgba(0,0,0,.15)" hidden>
             <button class="btn" id="share">📤 Share on WhatsApp</button></div>
           <button class="btn secondary" id="done">Done</button>`;
         $('#share').onclick = () => sharePass(p);
+        passImage(p).then(b => { const im = $('#passPrev'); if (im && b) { im.src = URL.createObjectURL(b); im.hidden = false; } });
         $('#done').onclick = () => show('gate');
       } catch (e) { $('#err').textContent = e.message; b.disabled = false; }
     };
