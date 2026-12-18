@@ -1164,7 +1164,7 @@
   const passBand = new Image(); passBand.src = 'icons/building_band.jpg';
   const imgOk = i => i.complete && i.naturalWidth > 0;
   function passImage(p) {
-    const W = 720, H = 1150, Y = 110, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const W = 720, H = 1440, Y = 400, c = document.createElement('canvas'); c.width = W; c.height = H;
     const x = c.getContext('2d');
     const css = getComputedStyle(document.body), navy = (css.getPropertyValue('--navy') || '#1f3864').trim();
     const font = (w, s) => w + ' ' + s + 'px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -1175,12 +1175,15 @@
     // background: tower colour band on top, warm card below
     x.fillStyle = '#f6f1e7'; x.fillRect(0, 0, W, H);
     // header: the building photo under a tower-colour veil, round photo icon, name
-    x.fillStyle = navy; x.fillRect(0, 0, W, 300);
-    if (imgOk(passBand)) { x.drawImage(passBand, 0, 0, W, 300); x.globalAlpha = .62; x.fillStyle = navy; x.fillRect(0, 0, W, 300); x.globalAlpha = 1; }
-    x.beginPath(); x.arc(W / 2, 125, 92, 0, 2 * Math.PI); x.fillStyle = '#fff'; x.fill();
-    if (imgOk(passIcon)) { x.save(); x.beginPath(); x.arc(W / 2, 125, 84, 0, 2 * Math.PI); x.clip(); x.drawImage(passIcon, W / 2 - 84, 41, 168, 168); x.restore(); }
+    const HH = 590;                                                     // header height
+    x.fillStyle = navy; x.fillRect(0, 0, W, HH);
+    if (imgOk(passBand)) { x.drawImage(passBand, 0, 0, W, HH); x.globalAlpha = .62; x.fillStyle = navy; x.fillRect(0, 0, W, HH); x.globalAlpha = 1; }
+    // the whole building (portrait photo, rounded, white frame)
+    const ph = 470, pw = imgOk(passIcon) ? Math.round(ph * passIcon.naturalWidth / passIcon.naturalHeight) : 273, px = (W - pw) / 2, py = 30;
+    round(px - 7, py - 7, pw + 14, ph + 14, 22); x.fillStyle = '#fff'; x.fill();
+    if (imgOk(passIcon)) { x.save(); round(px, py, pw, ph, 16); x.clip(); x.drawImage(passIcon, px, py, pw, ph); x.restore(); }
     x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 6;
-    centre('JANAKI RAMA TOWERS', 268, '800', 30, '#fff');
+    centre('JANAKI RAMA TOWERS', 560, '800', 30, '#fff');
     x.shadowColor = 'transparent'; x.shadowBlur = 0;
     centre((me.name || me.loginId) + ' has invited you', 270 + Y, '700', 38, '#1f2937');
     centre(p.visitor ? 'For ' + p.visitor + (p.purpose ? ' · ' + p.purpose : '') : '', 318 + Y, '500', 26, '#4b5563');
