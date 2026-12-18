@@ -1,3 +1,5 @@
+/* 'hidden' always wins (the #tabs / #topbar display:flex rules otherwise showed them on the login screen) */
+[hidden] { display: none !important; }
 :root {
   --navy: #1f3864; --blue: #2f5496; --bg: #f4f6fa; --tint: #e0e7ff; --tint2: #c7d2fe; --card: #fff; --text: #1f2937; --muted: #6b7280;
   --ok: #15803d; --okbg: #dcfce7; --warn: #b45309; --warnbg: #fef3c7; --bad: #b91c1c; --badbg: #fee2e2;
