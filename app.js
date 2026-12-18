@@ -156,6 +156,9 @@
 
   async function show(t) {
     tab = t;
+    const PAGE_TITLES = { home: '🏠 Home', payments: '💳 My Payments', grid: '✅ Maintenance', balance: '📒 Balance Sheet',
+      expenses: '🧾 Expenses', notices: '📢 Notices', bank: '🏦 Bank', dues: '📋 Collections', admin: '🛠️ Admin' };
+    $('#pageTitle').textContent = PAGE_TITLES[t] ? '· ' + PAGE_TITLES[t] : '';
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
     view.innerHTML = '<div class="spinner">Loading…</div>';
     view.dataset.tower = ['grid', 'balance', 'expenses', 'admin'].includes(t) ? (expTower || me.tower) : me.tower;

@@ -8,11 +8,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=202612180314">
+  <link rel="stylesheet" href="style.css?v=202612180946">
 </head>
 <body>
   <header id="topbar" hidden>
-    <div class="brand">JRT</div>
+    <div class="brand">JRT<span id="pageTitle"></span></div>
     <span id="modeBadge" class="badge" hidden>MOCK</span>
     <div class="who"><div id="whoName"></div><div id="whoFlat"></div></div>
     <button id="logoutBtn" class="link">Log out</button>
@@ -22,7 +22,7 @@
 
   <nav id="tabs" hidden>
     <button data-tab="home" class="active"><span>🏠</span>Home</button>
-    <button data-tab="payments"><span>💳</span>Payments</button>
+    <button data-tab="payments"><span>💳</span>MyPayments</button>
     <button data-tab="grid"><span>✅</span>Maint.</button>
     <button data-tab="balance"><span>📒</span>Balance</button>
     <button data-tab="expenses"><span>🧾</span>Expenses</button>
@@ -33,7 +33,7 @@
   </nav>
 
   <div id="toast" hidden></div>
-  <script src="config.js?v=202612180314"></script>
-  <script src="app.js?v=202612180314"></script>
+  <script src="config.js?v=202612180946"></script>
+  <script src="app.js?v=202612180946"></script>
 </body>
 </html>
