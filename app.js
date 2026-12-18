@@ -1007,7 +1007,7 @@
       <div class="login-logo">🏢</div>
       <h1 class="center">Janaki Rama Towers</h1>
       <div class="card">
-        <h2 style="margin-top:0">📲 Install the JRT App</h2>
+        <h2 style="margin-top:0">📲 Install JRT App</h2>
         <p>On a phone the JRT App works only when it is installed - it then opens from the <b>JRT</b> icon on your
           home screen, keeps you logged in and can show notifications.</p>
       </div>
