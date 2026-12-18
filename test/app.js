@@ -1288,7 +1288,9 @@
       <div class="card">
         ${del ? `<label>Company</label><div class="filters" id="co">${companies.map(c => `<button class="chip" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>`
               : `<label for="nm">Visitor's name</label><input id="nm" autocapitalize="words">`}
-        <label for="fl">Flat</label><input id="fl" placeholder="1-305" autocapitalize="characters">
+        <label for="fl">Flat</label>
+        <select id="fl"><option value="">- choose the flat -</option>${(board && board.flats || []).map(g => `<optgroup label="${g.tower === 'T1' ? 'Tower 1' : 'Tower 2'}">${g.flats.map(f =>
+          `<option value="${esc(f.flat)}">${esc(f.flat)} · ${esc(f.name || '')}</option>`).join('')}</optgroup>`).join('')}</select>
         <button class="btn" id="find">Find flat</button><div class="err" id="err"></div>
       </div><div id="res"></div>
       <button class="btn secondary" id="back">Back</button>`;
@@ -1298,9 +1300,10 @@
       company = b.dataset.c === 'Other' ? (prompt('Company name') || 'Other') : b.dataset.c;
       view.querySelectorAll('[data-c]').forEach(x => x.classList.toggle('on', x === b));
     });
-    $('#fl').onkeydown = e => { if (e.key === 'Enter') $('#find').click(); };
+    $('#fl').onchange = () => { if ($('#fl').value) $('#find').click(); };   // choosing the flat shows it at once
     $('#find').onclick = async () => {
       $('#err').textContent = '';
+      if (!$('#fl').value) { $('#err').textContent = 'Choose the flat.'; return; }
       if (del && !company) { $('#err').textContent = 'Choose the company.'; return; }
       if (!del && !$('#nm').value.trim()) { $('#err').textContent = "Enter the visitor's name."; return; }
       const btn = $('#find'); btn.disabled = true;
