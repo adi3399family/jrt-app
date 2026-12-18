@@ -962,7 +962,7 @@
   let installEvt = null;
   const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; renderInstall(); });
-  window.addEventListener('appinstalled', () => { installEvt = null; toast('JRT App installed ✅'); renderInstall(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; toast('JRT App installed ✅ Now open the JRT icon on your home screen'); renderInstall(); });
 
   function renderInstall() {
     const box = $('#installBox');
@@ -991,6 +991,36 @@
       ev.prompt();
       try { await ev.userChoice; } catch (e) { /* ignore */ }
       renderInstall();
+    };
+  }
+
+  // ---- phones must use the INSTALLED app (home-screen icon), not a browser tab; PCs may use the browser.
+  // Admin escape hatch for troubleshooting on a phone: open the link with ?browser=1 (this tab only).
+  if (/[?&]browser=1\b/.test(location.search)) sessionStorage.setItem(K('browser'), '1');
+  const isPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);              // iPad reports itself as a Mac
+  const mustInstall = () => isPhone() && !standalone() && sessionStorage.getItem(K('browser')) !== '1';
+
+  function showInstallGate() {
+    $('#topbar').hidden = true; $('#tabs').hidden = true;
+    view.innerHTML = `
+      <div class="login-logo">🏢</div>
+      <h1 class="center">Janaki Rama Towers</h1>
+      <div class="card">
+        <h2 style="margin-top:0">📲 Please install the JRT App</h2>
+        <p>On a phone the JRT App works only when it is installed - it then opens from the <b>JRT</b> icon on your
+          home screen, keeps you logged in and can show notifications.</p>
+      </div>
+      <div id="installBox"></div>
+      <div class="card">
+        <p class="muted" style="margin-top:0"><b>Already installed?</b> Close this page and open the <b>JRT</b> icon on your home screen.</p>
+        <button class="btn secondary" id="copyLink">🔗 Copy the app link</button>
+        <p class="hint">Useful if this page opened inside WhatsApp or another app: paste the link in <b>Chrome</b> (Android) or <b>Safari</b> (iPhone).</p>
+      </div>`;
+    renderInstall();
+    $('#copyLink').onclick = async () => {
+      const url = location.origin + location.pathname;
+      try { await navigator.clipboard.writeText(url); toast('Link copied ✅'); } catch (e) { prompt('Copy this link:', url); }
     };
   }
 
@@ -1060,7 +1090,9 @@
 
   // ---------------------------------------------------------------- start
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-  if (token()) {
+  if (mustInstall()) {
+    showInstallGate();          // phone browser tab: install first (the installed app opens normally)
+  } else if (token()) {
     api('me').then(m => { me = m; startApp(); }).catch(e => showLogin(token() ? e.message : ''));
   } else {
     showLogin();
